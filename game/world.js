@@ -215,15 +215,9 @@ export function buildWorld(scene, opts = {}) {
   const plazaRing = new THREE.Mesh(new THREE.RingGeometry(8.2, 9, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1ef2ff }));
   plazaRing.position.set(0, TOWN_Y + 0.1, 0); scene.add(plazaRing);
 
-  /* ----- dirt tracks: ribbons draped over the terrain ----- */
-  const trackTex = canvasTex(64, 256, (g, w, h) => {
-    const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(150,118,78,0)'); gr.addColorStop(0.28, 'rgba(158,126,84,0.95)'); gr.addColorStop(0.72, 'rgba(158,126,84,0.95)'); gr.addColorStop(1, 'rgba(150,118,78,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 260; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(96,74,48,0.22)' : 'rgba(206,178,130,0.22)'; g.fillRect(12 + Math.random() * 40, Math.random() * h, 1 + Math.random() * 3, 1 + Math.random() * 4); }
-    g.fillStyle = 'rgba(110,86,56,0.28)'; g.fillRect(21, 0, 5, h); g.fillRect(38, 0, 5, h);
-  });
-  trackTex.wrapT = THREE.RepeatWrapping;
-  const trackMat = new THREE.MeshLambertMaterial({ map: trackTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  /* ----- country roads: the same asphalt as the streets, draped over the terrain out to every outpost ----- */
+  const trackTex = roadTex.clone(); trackTex.needsUpdate = true;
+  const trackMat = new THREE.MeshLambertMaterial({ map: trackTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   /* height of the drawn terrain mesh (flat triangles between grid points), which near slopes differs from the smooth height function */
   const meshH = (x, z) => {
     const cs = SIZE / SEG, fx = (x + SIZE / 2) / cs, fz = (z + SIZE / 2) / cs, ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz, X = ix * cs - SIZE / 2, Z = iz * cs - SIZE / 2;
@@ -234,8 +228,8 @@ export function buildWorld(scene, opts = {}) {
   for (const coarse of PATHS) {
     /* resample finely so the ribbon follows every terrain facet instead of cutting under it */
     const pts = []; for (let i = 0; i < coarse.length - 1; i++) { const a = coarse[i], b = coarse[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 1.1)); for (let k = 0; k < n; k++) pts.push({ x: a.x + (b.x - a.x) * k / n, z: a.z + (b.z - a.z) * k / n }); } pts.push(coarse[coarse.length - 1]);
-    const ACROSS = [-3.2, -1.6, 0, 1.6, 3.2], pos = [], uv = [], idx = [];
-    pts.forEach((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, dl = Math.hypot(dx, dz) || 1, nx = -dz / dl, nz = dx / dl; ACROSS.forEach((o, k) => { const x = p.x + nx * o, z = p.z + nz * o; pos.push(x, Math.max(meshH(x, z), groundAt(x, z)) + 0.2, z); uv.push(k / 4, i * 0.15); }); });
+    const ACROSS = [-4, -2, 0, 2, 4], pos = [], uv = [], idx = []; let run = 0;
+    pts.forEach((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, dl = Math.hypot(dx, dz) || 1, nx = -dz / dl, nz = dx / dl; if (i) run += Math.hypot(p.x - a.x, p.z - a.z); ACROSS.forEach((o, k) => { const x = p.x + nx * o, z = p.z + nz * o; pos.push(x, Math.max(meshH(x, z), groundAt(x, z)) + 0.2, z); uv.push(k / 4, run / 16); }); });
     for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < 4; k++) { const a = i * 5 + k, b = a + 5; idx.push(a, a + 1, b, a + 1, b + 1, b); }
     const tgm = new THREE.BufferGeometry(); tgm.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); tgm.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); tgm.setIndex(idx); tgm.computeVertexNormals();
     const tm = new THREE.Mesh(tgm, trackMat); tm.receiveShadow = true; tm.renderOrder = 1; scene.add(tm);
@@ -526,7 +520,7 @@ export function drawMinimapBase(size) {
     const wx = (x / size - 0.5) * 2 * R, wz = (y / size - 0.5) * 2 * R, h = heightAt(wx, wz), i = (y * size + x) * 4;
     let r, gg, b;
     if (h < 0.2) { r = 16; gg = 96; b = 150; } else if (h < 2) { r = 214; gg = 196; b = 140; } else if (h < 34) { r = 60 + h; gg = 150 + h; b = 70; } else if (h < 62) { r = 130; gg = 130; b = 150; } else { r = gg = b = 235; }
-    if (onRoad(wx, wz, 1.5)) { r = 70; gg = 72; b = 90; } else if (h > 2 && onPath(wx, wz, 0)) { r = 176; gg = 150; b = 104; }
+    if (onRoad(wx, wz, 1.5)) { r = 70; gg = 72; b = 90; } else if (h > 2 && onPath(wx, wz, 0)) { r = 70; gg = 72; b = 90; }
     img.data[i] = r; img.data[i + 1] = gg; img.data[i + 2] = b; img.data[i + 3] = 255;
   }
   g.putImageData(img, 0, 0);
