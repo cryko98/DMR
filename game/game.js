@@ -40,7 +40,7 @@ const P = { name: 'DEADMANROLLN', pos: new THREE.Vector3(0, TOWN_Y, 14), vel: ne
 let bots = [], crates = [], shards = [], rings = [], rockets = [];
 const shipS = { pos: new THREE.Vector3(-150, 120, 0), dir: new THREE.Vector3(1, 0, 0), a: 0 };
 
-const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), v5 = new THREE.Vector3();
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 const rand = (a, b) => a + Math.random() * (b - a);
 const angLerp = (a, b, t) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * t; };
@@ -181,8 +181,9 @@ function pushOut(pos, r) {
   }
   const d = Math.hypot(pos.x, pos.z); if (d > 330) { pos.x *= 330 / d; pos.z *= 330 / d; }
 }
+let lastBox = null; /* the collider the latest castWorld ray stopped on, or null for terrain / nothing */
 function castWorld(o, d, max) {
-  let best = max;
+  let best = max; lastBox = null;
   for (const b of world.boxes) {
     let t0 = 0, t1 = best, ok = true;
     for (let a = 0; a < 3; a++) {
@@ -190,14 +191,14 @@ function castWorld(o, d, max) {
       if (Math.abs(dd) < 1e-7) { if (oo < mn || oo > mx) { ok = false; break; } }
       else { let a0 = (mn - oo) / dd, a1 = (mx - oo) / dd; if (a0 > a1) { const s = a0; a0 = a1; a1 = s; } if (a0 > t0) t0 = a0; if (a1 < t1) t1 = a1; if (t0 > t1) { ok = false; break; } }
     }
-    if (ok) best = t0;
+    if (ok) { best = t0; lastBox = b; }
   }
   const step = 2.5;
   for (let t = step; t < best; t += step) {
     if (o.y + d.y * t < groundAt(o.x + d.x * t, o.z + d.z * t)) {
       let lo = t - step, hi = t;
       for (let i = 0; i < 5; i++) { const m = (lo + hi) / 2; if (o.y + d.y * m < groundAt(o.x + d.x * m, o.z + d.z * m)) hi = m; else lo = m; }
-      best = lo; break;
+      best = lo; lastBox = null; break;
     }
   }
   return best;
@@ -253,6 +254,10 @@ function updateHUD() {
   if (!z.done) { mctx.strokeStyle = '#1ef2ff'; mctx.setLineDash([4, 4]); mctx.beginPath(); mctx.arc(m(z.tx), m(z.tz), Math.max(0.5, z.tr / MAP_R * 0.5 * S), 0, 6.3); mctx.stroke(); mctx.setLineDash([]); }
   mctx.fillStyle = '#ffd23a'; for (const c of crates) if (c.alive) mctx.fillRect(m(c.pos.x) - 1, m(c.pos.z) - 1, 2, 2);
   mctx.save(); mctx.translate(m(P.pos.x), m(P.pos.z)); mctx.rotate(Math.PI - P.yaw); mctx.fillStyle = '#fff'; mctx.strokeStyle = '#000'; mctx.lineWidth = 1; mctx.beginPath(); mctx.moveTo(0, -7); mctx.lineTo(5, 5); mctx.lineTo(0, 2); mctx.lineTo(-5, 5); mctx.closePath(); mctx.fill(); mctx.stroke(); mctx.restore();
+  /* named places: a dot each, and the name of the one you are in along the bottom edge */
+  let here = null; for (const o of SITES) { const d = Math.hypot(P.pos.x - o.x, P.pos.z - o.z); if (d < o.r + 8) here = o; }
+  if (here !== G.here) { G.here = here; G.hereT = 2.5; } G.hereT = (G.hereT || 0) - 0.016;
+  if (here) { mctx.fillStyle = G.hereT > 0 ? 'rgba(255,210,58,.92)' : 'rgba(8,6,20,.8)'; mctx.fillRect(0, S - 20, S, 20); mctx.fillStyle = G.hereT > 0 ? '#12062e' : '#fff'; mctx.font = '700 11px "JetBrains Mono", monospace'; mctx.textAlign = 'center'; mctx.textBaseline = 'middle'; mctx.fillText(here.name, S / 2, S - 9.5); }
 }
 
 /* ---------- input ---------- */
@@ -396,6 +401,44 @@ function clearMatch() {
   corpses.length = 0; for (const b of bots) scene.remove(b.mesh); for (const c of crates) scene.remove(c.mesh); for (const s of shards) scene.remove(s.mesh); for (const r of rings) scene.remove(r.mesh); for (const r of rockets) scene.remove(r.mesh);
   bots = []; crates = []; shards = []; rings = []; rockets = []; hud.feed.innerHTML = '';
 }
+/* ---------- gun effects: muzzle light, bullet marks, flying brass and splinters ---------- */
+const mzLight = isTouch ? null : new THREE.PointLight(0xffc27a, 0, 18, 2); if (mzLight) scene.add(mzLight);
+const holeTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 30); gr.addColorStop(0, 'rgba(0,0,0,.95)'); gr.addColorStop(0.28, 'rgba(12,10,8,.85)'); gr.addColorStop(0.6, 'rgba(30,24,18,.35)'); gr.addColorStop(1, 'rgba(30,24,18,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+const decals = [], bits = []; let decalI = 0, bitI = 0;
+{ const dg = new THREE.PlaneGeometry(1, 1), bg = new THREE.BoxGeometry(1, 1, 1);
+  for (let i = 0; i < (isTouch ? 16 : 44); i++) { const m = new THREE.Mesh(dg, new THREE.MeshBasicMaterial({ map: holeTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); m.visible = false; scene.add(m); decals.push({ m, t: 0, box: null }); }
+  for (let i = 0; i < (isTouch ? 14 : 48); i++) { const m = new THREE.Mesh(bg, new THREE.MeshLambertMaterial({ color: 0xffffff })); m.visible = false; scene.add(m); bits.push({ m, t: 0, v: new THREE.Vector3(), spin: 0, rest: false }); } }
+const UPZ = new THREE.Vector3(0, 0, 1);
+function decal(pos, n, box) { const d = decals[decalI]; decalI = (decalI + 1) % decals.length; d.t = 14; d.box = box || null; d.m.visible = true; d.m.material.opacity = 1; d.m.position.copy(pos).addScaledVector(n, 0.04); d.m.quaternion.setFromUnitVectors(UPZ, n); d.m.rotateZ(Math.random() * 6.28); d.m.scale.setScalar(rand(0.38, 0.6)); }
+function bit(pos, vx, vy, vz, sx, sy, sz, color, life) { const b = bits[bitI]; bitI = (bitI + 1) % bits.length; b.t = life; b.rest = false; b.spin = rand(6, 16); b.v.set(vx, vy, vz); b.m.visible = true; b.m.position.copy(pos); b.m.scale.set(sx, sy, sz); b.m.material.color.set(color); b.m.rotation.set(rand(0, 6), rand(0, 6), rand(0, 6)); }
+function updateFxBits(dt) {
+  if (mzLight && mzLight.intensity > 0) mzLight.intensity = Math.max(0, mzLight.intensity - dt * 480);
+  for (const d of decals) { if (d.t <= 0) continue; d.t -= dt; if (d.t <= 0) d.m.visible = false; else if (d.t < 3) d.m.material.opacity = d.t / 3; }
+  for (const b of bits) { if (b.t <= 0) continue; b.t -= dt; if (b.t <= 0) { b.m.visible = false; continue; } if (b.rest) continue;
+    b.v.y -= 22 * dt; b.m.position.addScaledVector(b.v, dt); b.m.rotation.x += b.spin * dt; b.m.rotation.z += b.spin * 0.7 * dt;
+    const g = world.surf(b.m.position.x, b.m.position.z) + b.m.scale.y * 0.5; if (b.m.position.y < g) { b.m.position.y = g; if (Math.abs(b.v.y) < 2.5) b.rest = true; else { b.v.y *= -0.35; b.v.x *= 0.5; b.v.z *= 0.5; } } }
+}
+/* a shot that ends on the world: sparks or dust, a mark where it landed, and damage to breakable cover */
+function impact(pos, box) {
+  if (box) { const e = [[pos.x - box.minX, -1, 0, 0], [box.maxX - pos.x, 1, 0, 0], [pos.z - box.minZ, 0, 0, -1], [box.maxZ - pos.z, 0, 0, 1], [box.maxY - pos.y, 0, 1, 0]]; let m = e[0]; for (const q of e) if (Math.abs(q[0]) < Math.abs(m[0])) m = q; v5.set(m[1], m[2], m[3]); }
+  else v5.set(world.surf(pos.x - 0.5, pos.z) - world.surf(pos.x + 0.5, pos.z), 1, world.surf(pos.x, pos.z - 0.5) - world.surf(pos.x, pos.z + 0.5)).normalize();
+  if (box) { fx.burst(pos, 0xffd9a0, 7, 7, 0.28, 10); fx.burst(pos, 0xffffff, 2, 3, 0.15, 4); } else fx.burst(pos, 0xb8a47c, 7, 4, 0.4, 9);
+  if (!(box && box.prop && box.prop.hp <= 15)) decal(pos, v5, box);
+  if (box && box.prop) hurtProp(box.prop, 15, pos);
+}
+function hurtProp(p, dmg, at) {
+  if (!p.alive) return; p.hp -= dmg;
+  if (at && p.kind !== 2) for (let i = 0; i < 2; i++) bit(at, rand(-3, 3), rand(2, 5), rand(-3, 3), 0.12, 0.05, 0.2, 0x8a6a45, 1.6);
+  if (p.hp <= 0) destroyProp(p);
+}
+function destroyProp(p) {
+  p.alive = false; if (p.mesh) p.mesh.visible = false; const i = world.boxes.indexOf(p.box); if (i >= 0) world.boxes.splice(i, 1);
+  for (const d of decals) if (d.box === p.box) { d.t = 0; d.m.visible = false; }
+  const c = new THREE.Vector3(p.x, p.y + p.h * 0.5, p.z);
+  if (p.kind === 2) { for (let k = 0; k < 6; k++) bit(c, rand(-8, 8), rand(5, 12), rand(-8, 8), 0.3, 0.08, 0.4, 0x8a2a18, 2.4); explode(c); return; }
+  const col = p.kind === 1 ? 0x6f7a52 : 0x8a6a45; for (let k = 0; k < (p.kind === 1 ? 14 : 9); k++) bit(c, rand(-6, 6), rand(3, 9), rand(-6, 6), rand(0.2, 0.5), rand(0.06, 0.14), rand(0.3, 0.7), k % 3 ? col : 0x3a3024, 2.6);
+  fx.burst(c, 0xc9b48a, 26, 8, 0.6, 12); const d = c.distanceTo(P.pos); if (d < 90) { noise(0.3, 0.3 * (1 - d / 90), 1500, 160); tone('square', 140, 60, 0.12, 0.12 * (1 - d / 90)); }
+}
 /* a coin hangs high enough that its glow ring never cuts into the slope under it */
 function coinY(x, z) { let h = world.surf(x, z); for (let i = 0; i < 8; i++) h = Math.max(h, world.surf(x + Math.cos(i * 0.785) * 2.1, z + Math.sin(i * 0.785) * 2.1)); return h + 2.75; }
 function addShard(pos) { pos.y = coinY(pos.x, pos.z); const m = makeShard(); m.position.copy(pos); scene.add(m); shards.push({ mesh: m, pos: m.position, alive: true, y0: pos.y }); }
@@ -415,6 +458,7 @@ function newMatch() {
   const zo = rand(-70, 70), ang = rand(-0.25, 0.25);
   shipS.dir.set(Math.cos(ang), 0, Math.sin(ang)); shipS.pos.set(-300, 150, zo);
   G.time = 0; G.live = false; G.lock = null; G.won = false; G.introT = 0; G.tip = 0;
+  if (world.resetProps) world.resetProps(); for (const d of decals) { d.t = 0; d.m.visible = false; } for (const q of bits) { q.t = 0; q.m.visible = false; }
   musicDuel(false); TH.n = 0; TH.k = 0; TH.trail.length = 0; TH.x = TH.y = 0; think('CURSOR = AIM');
   G.lockC = null; G.lockT = 0; G.lockCd = 0; G.duel = null; G.beat = 0; G.beatN = 0; P.streak = 0; P.streakT = 0; P.best = 0; P.rapidT = 0; hud.duel.hidden = true; hud.streak.hidden = true;
   HU.aimPitch = 0; HU.setMode('aim'); hero.visible = true;
@@ -450,11 +494,14 @@ function dmgNumber(b, dmg, kill) {
 }
 function hurtBot(b, dmg, by) {
   if (!b.alive) return; if (by === P) dmgNumber(b, dmg, b.hp - dmg <= 0); b.hp -= dmg; b.barT = 3; if (dmg >= 8) b.mesh.userData.hit(); if (by && by !== b) { b.enemy = by; b.think = 0.6; }
+  if (by === P) { /* every hit shoves them back and breaks their aim for a moment */ const src = b.blastFrom || P.pos, kx = b.pos.x - src.x, kz = b.pos.z - src.z, kl = Math.hypot(kx, kz) || 1, k = b.blastFrom ? 9 : 2.4; b.kx = (b.kx || 0) + kx / kl * k; b.kz = (b.kz || 0) + kz / kl * k; b.stun = Math.max(b.stun || 0, b.blastFrom ? 0.5 : 0.18); b.hitFrom = src === P.pos ? null : src; if (dmg < 8) b.mesh.userData.hit(); }
   if (b.hp <= 0) killBot(b, by);
 }
 function killBot(b, by) {
-  b.alive = false; b.mesh.userData.die(); corpses.push({ mesh: b.mesh, t: 2.6 }); chest(b, v1);
-  fx.burst(v1, b.def.color, 34, 10, 0.8, 8); fx.burst(v1, 0xffffff, 10, 6, 0.5, 4); fx.wave(b.pos, b.def.color, 8, 0.6);
+  b.alive = false; b.mesh.userData.die(); chest(b, v1);
+  { const src = b.blastFrom || (by && by.pos) || null, blast = !!b.blastFrom; let nx = 0, nz = 0; if (src) { nx = b.pos.x - src.x; nz = b.pos.z - src.z; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; }
+    corpses.push({ mesh: b.mesh, t: 7, vx: nx * (blast ? 9 : 3.6), vz: nz * (blast ? 9 : 3.6), vy: blast ? 9 : 0, air: blast, spin: blast ? rand(-7, 7) : 0 }); b.mesh.visible = true; }
+  fx.burst(v1, b.def.color, 12, 8, 0.6, 8); fx.burst(v1, 0xffffff, 4, 5, 0.4, 4); fx.wave(b.pos, b.def.color, 8, 0.6);
   const mine = by === P;
   feed(by ? by.name : 'THE STORM', b.name, mine);
   if (mine) {
@@ -503,12 +550,14 @@ let dirA = 0, dirAng = 0;
 function hitMark() { hud.ret.classList.add('hit'); hitT = 0.09; SFX.hit(); }
 function fireBlaster(lockBot) {
   P.hand ^= 1; HU.kick[P.hand] = 1; const mz = HU.muzzles[P.hand]; mz.getWorldPosition(v1); mz.userData.flash.material.opacity = 1;
-  let hit = null; const end = v2;
+  let hit = null, wHit = null; const end = v2;
+  if (mzLight) { mzLight.position.copy(v1); mzLight.intensity = 36; }
+  if (!isTouch) { const s = P.hand ? 1 : -1, cy = Math.cos(P.yaw), sy = Math.sin(P.yaw); bit(v1, cy * s * rand(2, 3.4) - sy * 1.2, rand(2.6, 4.2), -sy * s * rand(2, 3.4) - cy * 1.2, 0.045, 0.045, 0.13, 0xd9a441, 1.5); }
   if (lockBot) { chest(lockBot, end); if (Math.random() < (lockBot.dodgeT > 0 ? 0.5 : 0.85)) hit = lockBot; else end.add(v3.set(rand(-2.5, 2.5), rand(-1, 2.5), rand(-2.5, 2.5))); }
-  else { const r = aimRay(), tS = castWorld(r.origin, r.direction, 420), c = castBots(r.origin, r.direction, tS); if (c.bot && c.t > 4) { hit = c.bot; end.copy(r.origin).addScaledVector(r.direction, c.t); } else { const as = assistBot(r, tS); if (as) { hit = as; chest(as, end); } else end.copy(r.origin).addScaledVector(r.direction, tS); } }
+  else { const r = aimRay(), tS = castWorld(r.origin, r.direction, 420), wb = lastBox, c = castBots(r.origin, r.direction, tS); if (c.bot && c.t > 4) { hit = c.bot; end.copy(r.origin).addScaledVector(r.direction, c.t); } else { const as = assistBot(r, tS); if (as) { hit = as; chest(as, end); } else { end.copy(r.origin).addScaledVector(r.direction, tS); if (tS < 419) wHit = { box: wb }; } } }
   if (lockBot) { v3.copy(end).sub(v1).normalize(); spook(v1, v3, lockBot); } else { const r = aimRay(); spook(r.origin, r.direction); }
   const col = P.hand ? 0xff7be6 : 0x7df6ff; fx.tracer(v1, end, col); SFX.shot();
-  if (hit) { fx.burst(end, hit.def.color, 7, 6, 0.3, 6); hitMark(); hurtBot(hit, G.mode === 'mind' ? 13 : 15, P); } else fx.burst(end, 0xffffff, 3, 4, 0.22, 6);
+  if (hit) { fx.burst(end, hit.def.color, 7, 6, 0.3, 6); hitMark(); hurtBot(hit, G.mode === 'mind' ? 13 : 15, P); } else if (wHit) impact(end, wHit.box); else fx.burst(end, 0xffffff, 3, 4, 0.22, 6);
 }
 /* rivals that see a shot coming at them or whistling past throw themselves sideways */
 function spook(o, d, only) {
@@ -542,7 +591,9 @@ function doRocket() {
 function explode(pos) {
   fx.burst(pos, 0xffa53a, 90, 20, 0.9, 8); fx.burst(pos, 0xffffff, 30, 10, 0.5, 2); fx.burst(pos, 0xff2bd6, 30, 14, 0.8, 8); fx.wave(pos, 0xffd23a, 11, 0.5);
   const dP = pos.distanceTo(P.pos); SFX.boom(clamp(1.2 - dP / 90, 0.15, 1)); G.shake = Math.max(G.shake, clamp(1 - dP / 40, 0, 0.8));
-  for (const b of bots) { if (!b.alive) continue; const d = chest(b, v4).distanceTo(pos); if (d < 9) { hitMark(); hurtBot(b, 110 * (1 - d / 10), P); } }
+  for (const b of bots) { if (!b.alive) continue; const d = chest(b, v4).distanceTo(pos); if (d < 9) { hitMark(); b.blastFrom = pos; hurtBot(b, 110 * (1 - d / 10), P); b.blastFrom = null; } }
+  for (const p of world.props) if (p.alive && Math.hypot(p.x - pos.x, p.z - pos.z, p.y + p.h * 0.5 - pos.y) < 7.5) hurtProp(p, 90);
+  for (let k = 0; k < 5; k++) bit(pos, rand(-9, 9), rand(6, 13), rand(-9, 9), 0.25, 0.1, 0.35, 0x2a2622, 2.2);
   if (dP < 5) hurtPlayer(22 * (1 - dP / 6), P);
 }
 function doSurge() {
@@ -650,7 +701,12 @@ function updateDrop(dt) {
 /* ---------- bots ---------- */
 const corpses = [];
 function updateBots(dt) {
-  for (let i = corpses.length - 1; i >= 0; i--) { const c = corpses[i]; c.t -= dt; c.mesh.userData.tick(dt); if (c.t < 0.8) { c.mesh.position.y -= dt * 2.2; c.mesh.scale.multiplyScalar(Math.max(0, 1 - dt * 1.5)); } if (c.t <= 0) { scene.remove(c.mesh); corpses.splice(i, 1); } }
+  for (let i = corpses.length - 1; i >= 0; i--) { const c = corpses[i]; c.t -= dt; c.mesh.userData.tick(dt); const m = c.mesh.position;
+    if (c.t > 1.1) { m.x += c.vx * dt; m.z += c.vz * dt; const g = world.surf(m.x, m.z);
+      if (c.air) { c.vy -= 24 * dt; m.y += c.vy * dt; c.mesh.rotation.x += c.spin * dt; if (m.y <= g) { m.y = g; c.air = false; c.mesh.rotation.x = 0; c.vx *= 0.35; c.vz *= 0.35; fx.burst(m, 0xb8a47c, 10, 4, 0.4, 8); } }
+      else { m.y = g; const k = Math.exp(-4.5 * dt); c.vx *= k; c.vz *= k; } }
+    else m.y -= dt * 1.7; /* then the body sinks away */
+    if (c.t <= 0) { scene.remove(c.mesh); corpses.splice(i, 1); } }
   const z = G.zone, fight = G.live && G.state === 'play';
   for (const b of bots) {
     if (!b.alive) continue;
@@ -693,6 +749,7 @@ function updateBots(dt) {
       if (b.mode === 'roam') { gx = b.goal.x; gz = b.goal.z; sp = b.run ? 7 : 3.4; if (Math.hypot(gx - b.pos.x, gz - b.pos.z) < 2) b.modeT = 0; }
       else { b.scanT -= dt; if (b.scanT <= 0) { b.scanT = rand(1.5, 3.5); b.scan = b.yaw + rand(-1.3, 1.3); } lookYaw = b.scan; }
     }
+    if ((b.stun = (b.stun || 0) - dt) > 0) { sp = 0; b.fireCd = Math.max(b.fireCd, 0.2); }
     const mxv = gx - b.pos.x, mzv = gz - b.pos.z, ml = Math.hypot(mxv, mzv);
     /* they speed up, slow down and turn like a body with weight, not instantly */
     const want = ml > 0.5 ? Math.min(sp, ml * 3) : 0; b.spd = b.spd || 0; b.spd += clamp(want - b.spd, -16 * dt, (dodging ? 60 : 9) * dt);
@@ -701,6 +758,7 @@ function updateBots(dt) {
       const ox = b.pos.x, oz = b.pos.z; b.pos.x += Math.sin(b.mvYaw) * b.spd * dt; b.pos.z += Math.cos(b.mvYaw) * b.spd * dt; pushOut(b.pos, 1.1);
       if (heightAt(b.pos.x, b.pos.z) < 0.4 && !out) { b.pos.x = ox; b.pos.z = oz; b.modeT = 0; b.strafe *= -1; b.spd = 0; }
     }
+    if (b.kx || b.kz) { b.pos.x += b.kx * dt; b.pos.z += b.kz * dt; pushOut(b.pos, 1.1); const kd = Math.exp(-7 * dt); b.kx *= kd; b.kz *= kd; if (Math.abs(b.kx) + Math.abs(b.kz) < 0.05) b.kx = b.kz = 0; }
     { /* stand on the drawn terrain: the highest point under the feet, eased so facets do not make them hop */
       const r = 0.35, gy = Math.max(world.surf(b.pos.x, b.pos.z), world.surf(b.pos.x + r, b.pos.z), world.surf(b.pos.x - r, b.pos.z), world.surf(b.pos.x, b.pos.z + r), world.surf(b.pos.x, b.pos.z - r));
       b.pos.y = b.pos.y < gy ? gy : Math.max(gy, b.pos.y - 12 * dt); }
@@ -938,7 +996,7 @@ function tick(dt) {
     if (inMatch()) { G.time += dt; updateZone(dt); }
     if (G.state === 'drop') updateDrop(dt); else if (G.state === 'play') updatePlayer(dt);
     if (G.state !== 'menu') { updateBots(dt); updatePickups(dt); }
-    pollPad(dt); updateAmbient(dt); updateThink(dt); if (world.cull) world.cull(camera.position); if (G.state === 'play') { updateDwell(dt); updateDuel(dt); if (G.tip > 0) { G.tip -= dt; if (G.tip <= 0) prompt(''); } }
+    pollPad(dt); updateAmbient(dt); updateFxBits(dt); updateThink(dt); if (world.cull) world.cull(camera.position); if (G.state === 'play') { updateDwell(dt); updateDuel(dt); if (G.tip > 0) { G.tip -= dt; if (G.tip <= 0) prompt(''); } }
     if (G.state === 'over' && G.won) { confT -= dt; if (confT <= 0) { confT = 0.12; v1.set(P.pos.x + rand(-7, 7), P.pos.y + rand(5, 9), P.pos.z + rand(-7, 7)); fx.burst(v1, [0xffd23a, 0xff2bd6, 0x1ef2ff, 0xffffff][Math.floor(Math.random() * 4)], 14, 5, 1.6, 6, 0); } }
     updateHero(dt); updateCamera(dt); fx.update(dt);
     if (G.state !== 'menu') { updateHUD(); updateReticle(); }
@@ -948,4 +1006,4 @@ function tick(dt) {
 requestAnimationFrame(frame);
 
 /* test / debug hook (no gameplay effect) */
-window.__dmr = { press, release, latch, BIND, renderer, scene, camera, world, post: (v) => { if (v === false) { composerKeep = composer || composerKeep; composer = null; } else if (composerKeep) composer = composerKeep; }, G, P, get bots() { return bots; }, start, setMode, doDrop, doRocket, doSurge, win, lose: () => lose(null), tick, keys, fire: (v) => { fireHeld = v; }, fireAt: fireBlaster, get crates() { return crates; }, cursor: (x, y) => { mx = x; my = y; }, hurtBot, setDiff, startDuel, shareText, drawCard, mus, TH, render: () => renderer.render(scene, camera) };
+window.__dmr = { press, release, latch, BIND, renderer, scene, camera, world, post: (v) => { if (v === false) { composerKeep = composer || composerKeep; composer = null; } else if (composerKeep) composer = composerKeep; }, G, P, get bots() { return bots; }, start, setMode, doDrop, doRocket, doSurge, win, lose: () => lose(null), tick, keys, fire: (v) => { fireHeld = v; }, fireAt: fireBlaster, get crates() { return crates; }, cursor: (x, y) => { mx = x; my = y; }, hurtBot, setDiff, startDuel, shareText, drawCard, mus, TH, fireAt2: fireBlaster, impact, hurtProp, corpses, decals, bits, render: () => renderer.render(scene, camera) };

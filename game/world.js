@@ -34,7 +34,7 @@ function baseH(x, z) {
   return Math.max(h, 1.2 + fbm(x * 0.03, z * 0.03) * 1.5);          // no inland lakes
 }
 /* settlements: a compact main town plus outposts spread around the island, each on its own levelled terrace */
-export const SITES = [{ x: 0, z: 0, r: 40, fade: 36, main: true }, { x: 118, z: 52 }, { x: -120, z: 44 }, { x: 52, z: -122 }, { x: -74, z: -108 }, { x: -14, z: 130 }]
+export const SITES = [{ x: 0, z: 0, r: 40, fade: 36, main: true, name: 'ROLLN PLAZA' }, { x: 118, z: 52, name: 'NEON ARCADE', kind: 'arcade' }, { x: -120, z: 44, name: 'WRECK YARD', kind: 'wreck' }, { x: 52, z: -122, name: 'SIGNAL TOWER', kind: 'tower' }, { x: -74, z: -108, name: 'THE VAULT', kind: 'vault' }, { x: -14, z: 130, name: 'CARGO DOCK', kind: 'dock' }]
   .map((o) => ({ r: 29, fade: 26, ...o, y: o.main ? TOWN_Y : clamp(baseH(o.x, o.z), 4.5, 18), rot: Math.round(Math.atan2(-o.x, -o.z) / (Math.PI / 2)) * Math.PI / 2 }));
 /* roads as centre, length, heading: the main cross plus one street through each outpost, pointing at the town */
 export const ROADS = SITES.flatMap((o) => o.main ? [{ x: 0, z: 0, len: 78, rot: 0, y: o.y }, { x: 0, z: 0, len: 78, rot: Math.PI / 2, y: o.y }] : [{ x: o.x, z: o.z, len: 44, rot: o.rot, y: o.y }]);
@@ -286,16 +286,69 @@ export function buildWorld(scene, opts = {}) {
     const d = new THREE.Object3D(); lamps.forEach((l, i) => { d.position.set(l.x, l.y, l.z); d.rotation.set(0, Math.atan2(-l.az, l.ax), 0); d.updateMatrix(); pole.setMatrixAt(i, d.matrix); arm.setMatrixAt(i, d.matrix); bulb.setMatrixAt(i, d.matrix); addBox(l.x, l.z, 0.22, 0.22, l.y, l.y + 5.4); });
     pole.castShadow = !lowFx; scene.add(pole, arm, bulb); }
 
+  /* ----- landmarks: one unmistakable structure and a floating name over every outpost ----- */
+  const lmTicks = [];
+  { const neon = (c) => new THREE.MeshBasicMaterial({ color: c }), mat = (c, em = 0) => new THREE.MeshLambertMaterial({ color: c, emissive: em });
+    const nameSign = (g, name, y) => { const t = canvasTex(512, 128, (c) => { c.clearRect(0, 0, 512, 128); c.font = '900 62px Arial Black, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ff2bd6'; c.fillText(name, 259, 68); c.fillStyle = '#fff'; c.fillText(name, 256, 64); }); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false })); s.scale.set(22, 5.5, 1); s.position.y = y; g.add(s); };
+    for (const o of SITES) {
+      if (o.main) continue;
+      /* the emptiest spot inside the flattened part of the settlement: as far as possible from houses, cars and the street */
+      const gap = (x, z) => { let d = 99; for (const bx of world.boxes) d = Math.min(d, Math.max(bx.minX - x, x - bx.maxX, bx.minZ - z, z - bx.maxZ)); return onRoad(x, z, 8) ? -1 : d; };
+      let gx = o.x, gz = o.z, bestGap = -9; for (let rd = 13; rd <= 23; rd += 2) for (let k = 0; k < 20; k++) { const a = k * 0.31416, x = o.x + Math.cos(a) * rd, z = o.z + Math.sin(a) * rd, q = Math.min(gap(x, z), 14) - rd * 0.05; if (q > bestGap) { bestGap = q; gx = x; gz = z; } }
+      const y0 = o.y, g = new THREE.Group(); g.position.set(gx, y0, gz); scene.add(g); o.lm = { x: gx, z: gz, gap: bestGap };
+      const blk = (wd, h, d, x, y, z, m, solid) => { const ms = new THREE.Mesh(new THREE.BoxGeometry(wd, h, d), m); ms.position.set(x, y + h / 2, z); ms.castShadow = !lowFx && solid; ms.receiveShadow = true; g.add(ms); if (solid) addBox(gx + x, gz + z, wd / 2, d / 2, y0, y0 + y + h); return ms; };
+      const cont = (x, y, z, c, turn) => { const wd = turn ? 2.5 : 6, d = turn ? 6 : 2.5; blk(wd, 2.6, d, x, y, z, mat(c), true); blk(wd + 0.06, 0.14, d + 0.06, x, y + 2.5, z, mat(0x20222e)); blk(wd + 0.06, 0.14, d + 0.06, x, y, z, mat(0x20222e)); };
+      if (o.kind === 'tower') {
+        blk(3.4, 0.7, 3.4, 0, 0, 0, mat(0x2a2d3c), true); blk(0.9, 25, 0.9, 0, 0.7, 0, mat(0x3a3e52), false);
+        for (const y of [7, 13, 19]) blk(3.4 - y * 0.06, 0.25, 3.4 - y * 0.06, 0, y, 0, mat(0x565b74));
+        for (const [x, z] of [[0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]]) blk(0.14, 25, 0.14, x, 0.7, z, neon(0x1ef2ff));
+        const dish = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 0.25, 0.9, 18, 1, true), new THREE.MeshLambertMaterial({ color: 0xe6e6f2, side: THREE.DoubleSide })); dish.position.set(1.3, 21.5, 0); dish.rotation.z = -1.1; g.add(dish);
+        const bc = new THREE.Mesh(new THREE.SphereGeometry(0.6, 12, 10), neon(0xff2b4a)); bc.position.y = 26.3; g.add(bc); lmTicks.push((t) => { bc.scale.setScalar(Math.sin(t * 4) > 0.2 ? 1.5 : 0.6); });
+        nameSign(g, o.name, 31);
+      } else if (o.kind === 'arcade') {
+        blk(1.1, 8, 1.1, -5.5, 0, 0, mat(0x2a1440), true); blk(1.1, 8, 1.1, 5.5, 0, 0, mat(0x2a1440), true); blk(12.4, 1.6, 1.2, 0, 8, 0, mat(0x180c28));
+        blk(12.6, 0.2, 1.35, 0, 7.9, 0, neon(0x1ef2ff)); blk(12.6, 0.2, 1.35, 0, 9.6, 0, neon(0xff2bd6)); blk(0.2, 8, 1.25, -5.5, 0, 0, neon(0xff2bd6)); blk(0.2, 8, 1.25, 5.5, 0, 0, neon(0x1ef2ff));
+        const st = canvasTex(512, 64, (c) => { c.fillStyle = '#12061e'; c.fillRect(0, 0, 512, 64); c.font = '900 46px Arial Black, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffd23a'; c.fillText('A R C A D E', 256, 35); });
+        for (const s of [1, -1]) { const sp = new THREE.Mesh(new THREE.PlaneGeometry(11, 1.3), new THREE.MeshBasicMaterial({ map: st })); sp.position.set(0, 8.8, 0.62 * s); if (s < 0) sp.rotation.y = Math.PI; g.add(sp); }
+        [0x1ef2ff, 0xff2bd6, 0xffd23a, 0x7a3cff].forEach((c, i) => { const x = -3.6 + i * 2.4; blk(1.2, 2.3, 1.1, x, 0, 4.5, mat(0x1c1030), true); const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.7), neon(c)); sc.position.set(x, 1.65, 3.94); sc.rotation.y = Math.PI; g.add(sc); blk(1.24, 0.12, 1.14, x, 2.3, 4.5, neon(c)); });
+        nameSign(g, o.name, 13.5);
+      } else if (o.kind === 'wreck') {
+        cont(-3.6, 0, -2.2, 0xb8402e); cont(3.4, 0, -2.2, 0x2e6fb8); cont(-0.4, 2.6, -2.2, 0xd8a531); cont(-5, 0, 3.4, 0x3c8f5a, true); cont(4.6, 0, 3.6, 0x7a4a9a, true);
+        for (const [x, z, s] of [[0.4, 3.2, 1.3], [1.6, 4.4, 0.9], [-1.2, 4.6, 1.1]]) blk(s, s * 0.7, s, x, 0, z, mat(0x34343c), true);
+        nameSign(g, o.name, 10);
+      } else if (o.kind === 'vault') {
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 5, 5.2, 22), mat(0x2c3040)); body.position.y = 2.6; body.castShadow = !lowFx; body.receiveShadow = true; g.add(body); addBox(gx, gz, 4.3, 4.3, y0, y0 + 5.2);
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(4.6, 22, 10, 0, 6.3, 0, 1.57), mat(0x3a3f55)); dome.position.y = 5.2; dome.scale.y = 0.35; g.add(dome);
+        const band = new THREE.Mesh(new THREE.TorusGeometry(4.85, 0.12, 6, 40), neon(0xffd23a)); band.rotation.x = 1.5708; band.position.y = 4.6; g.add(band);
+        const door = new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 0.5, 26), mat(0xd9a520, 0x5a3c00)); door.rotation.x = 1.5708; door.position.set(0, 2.5, 4.85); g.add(door);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.1, 6, 32), neon(0xffe27a)); ring.position.set(0, 2.5, 5.05); g.add(ring);
+        for (let i = 0; i < 4; i++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.6, 0.14), mat(0x8a6200)); sp.position.set(0, 2.5, 5.14); sp.rotation.z = i * 0.785; g.add(sp); lmTicks.push((t) => { sp.rotation.z = i * 0.785 + t * 0.3; }); }
+        for (const [x, z, n] of [[-6.4, 3, 4], [6.2, 3.4, 3], [6.9, 1.6, 2]]) { const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, n * 0.3, 18), mat(0xffc93a, 0x6a4400)); stack.position.set(x, n * 0.15, z); stack.castShadow = !lowFx; g.add(stack); addBox(gx + x, gz + z, 0.7, 0.7, y0, y0 + n * 0.3); }
+        nameSign(g, o.name, 10.5);
+      } else {
+        cont(-3.5, 0, 2.6, 0x2e6fb8); cont(3.3, 0, 2.6, 0xb8402e); cont(-0.2, 2.6, 2.6, 0x3c8f5a);
+        blk(0.9, 13, 0.9, -4.5, 0, -3.5, mat(0xd8a531), true); blk(0.9, 13, 0.9, 4.5, 0, -3.5, mat(0xd8a531), true); blk(15, 0.9, 0.9, 1.5, 13, -3.5, mat(0xd8a531)); blk(0.12, 5.4, 0.12, 6.5, 7.6, -3.5, mat(0x20222e));
+        const hang = blk(3.2, 1.7, 1.7, 6.5, 5.9, -3.5, mat(0xd24a8a)); lmTicks.push((t) => { hang.rotation.y = Math.sin(t * 0.7) * 0.25; });
+        blk(1.6, 1.2, 1.6, 4.5, 13.9, -3.5, mat(0x2a2d3c)); blk(0.5, 0.5, 0.5, -6, 13.2, -3.5, neon(0xff2b4a));
+        nameSign(g, o.name, 17.5);
+      }
+    }
+  }
+
   /* ----- cover props (Quaternius Sci-Fi Essentials Kit, CC0): crates and barrels stacked around each settlement ----- */
   const propSpots = [];
   { const free = (x, z, r) => !onRoad(x, z, r + 1) && !world.boxes.some(bx => x > bx.minX - r - 1.2 && x < bx.maxX + r + 1.2 && z > bx.minZ - r - 1.2 && z < bx.maxZ + r + 1.2) && !propSpots.some(p => Math.hypot(p.x - x, p.z - z) < 2.6);
     for (const o of SITES) { let made = 0, tries = 0; const want = o.main ? 12 : 6; while (made < want && tries++ < 200) { const a = rnd() * 6.28, rd = rr(6, o.r - 3), x = o.x + Math.cos(a) * rd, z = o.z + Math.sin(a) * rd; if (!free(x, z, 1.2)) continue; const kind = made % 3; propSpots.push({ x, z, y: o.y, kind, rot: Math.floor(rnd() * 4) * Math.PI / 2 + rr(-0.15, 0.15) }); made++; if (kind === 0 && rnd() < 0.6) { const x2 = x + rr(1.5, 1.9), z2 = z + rr(-0.5, 0.5); if (free(x2, z2, 0.8)) propSpots.push({ x: x2, z: z2, y: o.y, kind: 2, rot: rnd() * 6.28 }); } } }
-    for (const p of propSpots) { const hw = p.kind === 1 ? 1.25 : p.kind === 0 ? 0.85 : 0.55; p.h = p.kind === 1 ? 1.9 : p.kind === 0 ? 1.5 : 1.45; p.w = hw * 2; addBox(p.x, p.z, hw, hw, p.y, p.y + p.h); } }
+    for (const p of propSpots) { const hw = p.kind === 1 ? 1.25 : p.kind === 0 ? 0.85 : 0.55; p.h = p.kind === 1 ? 1.9 : p.kind === 0 ? 1.5 : 1.45; p.w = hw * 2; /* crates and barrels can be shot apart: each keeps its own collider and health */
+      p.box = { minX: p.x - hw, maxX: p.x + hw, minZ: p.z - hw, maxZ: p.z + hw, minY: p.y - 2, maxY: p.y + p.h, prop: p }; world.boxes.push(p.box); p.max = p.kind === 1 ? 120 : p.kind === 0 ? 60 : 25; p.hp = p.max; p.alive = true; } }
+  world.props = propSpots;
+  world.resetProps = () => { for (const p of propSpots) { if (!p.alive) { p.alive = true; world.boxes.push(p.box); } p.hp = p.max; if (p.mesh) { p.mesh.visible = true; p.mesh.scale.setScalar(1); } } };
   const propsReady = (async () => {
     const pl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), names = ['Prop_Crate', 'Prop_Crate_Tarp_Large', 'Prop_Barrel1'];
     const src = await Promise.all(names.map((n) => new Promise((res, rej) => pl.load(new URL('./assets/props/' + n + '.glb', import.meta.url).href, res, undefined, rej))));
+    src[2].scene.traverse((q) => { if (q.isMesh) { q.material = q.material.clone(); q.material.color.setRGB(1, 0.36, 0.24); q.material.emissive = new THREE.Color(0x5a0c00); } }); /* explosive barrels read as red */
     for (const p of propSpots) { const m = src[p.kind].scene.clone(true); m.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(m), sz = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3()), k = Math.min(p.w / Math.max(sz.x, sz.z), p.h / sz.y);
-      m.traverse((q) => { if (q.isMesh) { q.castShadow = !lowFx; q.receiveShadow = true; } }); m.position.set(-c.x, -bb.min.y, -c.z); const g = new THREE.Group(), h = new THREE.Group(); h.add(m); h.scale.setScalar(k); g.add(h); g.position.set(p.x, p.y, p.z); g.rotation.y = p.rot; scene.add(g); }
+      m.traverse((q) => { if (q.isMesh) { q.castShadow = !lowFx; q.receiveShadow = true; } }); m.position.set(-c.x, -bb.min.y, -c.z); const g = new THREE.Group(), h = new THREE.Group(); h.add(m); h.scale.setScalar(k); g.add(h); g.position.set(p.x, p.y, p.z); g.rotation.y = p.rot; g.visible = p.alive; p.mesh = g; scene.add(g); }
   })();
 
   const townReady = (async () => {
@@ -455,6 +508,7 @@ export function buildWorld(scene, opts = {}) {
   world.storm = storm;
 
   world.update = (t, dt) => {
+    for (const f of lmTicks) f(t);
     coin.rotation.y = t * 0.9; coin.position.y = TOWN_Y + 17 + Math.sin(t * 1.3) * 0.6;
     stormMat.uniforms.uT.value = t; skyMat.uniforms.uT.value = t; waterMat.uniforms.uT.value = t;
     for (const c of clouds) { c.position.x += dt * 2.2; if (c.position.x > 640) c.position.x = -640; }
