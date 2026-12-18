@@ -280,7 +280,7 @@ function thinkInput(code) {
   const isMouse = code.startsWith('Mouse'); if (code.startsWith('Pad')) return;
   if (isMouse) { TH.n++; if (code === 'Mouse0') TH.l = 1; else TH.r = 1; } else TH.k++;
   const pre = isMouse ? 'CLICK → ' : 'KEY → ';
-  if (rollCode(code)) think(pre + (latch.f === 1 ? 'ROLL FORWARD' : 'STOP')); else if (bound('fire', code)) think(pre + (HOLDFIRE ? (latch.fire ? 'OPEN FIRE' : 'CEASE FIRE') : 'FIRE'));
+  if (rollCode(code)) think(pre + (latch.f === 1 ? 'ROLL FORWARD' : 'STOP')); else if (bound('fire', code)) think(pre + (holdFire() ? (latch.fire ? 'OPEN FIRE' : 'CEASE FIRE') : 'FIRE'));
   else if (bound('rocket', code)) think(pre + 'ROCKET'); else if (bound('surge', code)) think(pre + 'NEURAL SURGE'); else if (bound('boost', code)) think(pre + 'BOOST'); else if (bound('jump', code)) think(pre + 'JUMP'); else if (bound('back', code)) think(pre + 'REVERSE');
 }
 function updateThink(dt) {
@@ -299,6 +299,7 @@ function updateThink(dt) {
 }
 document.addEventListener('mousemove', (e) => { TH.x = clamp(TH.x + e.movementX * 0.22, -100, 100); TH.y = clamp(TH.y + e.movementY * 0.22, -46, 46); });
 let HOLDFIRE = !!store.get('dmr.holdfire'); /* one click starts firing, the next one stops */
+const holdFire = () => HOLDFIRE || G.mode === 'link'; /* Neuralink mode always latches: nothing has to be held */
 /* Neuralink mode: the right click (whatever is bound to Aim) rolls the chair instead of zooming */
 const isLink = () => G.mode === 'link', rollCode = (code) => bound('fwd', code) || bound('aim', code);
 const actLabel = (k, label) => isLink() && k === 'aim' ? 'Roll forward / stop' : label;
@@ -321,7 +322,7 @@ function press(code) {
   if (G.state === 'intro' && (bound('jump', code) || code === 'Enter')) doDrop();
   if (inMatch()) {
     if (bound('surge', code)) doSurge(); if (bound('rocket', code)) doRocket();
-    if (HOLDFIRE && G.state === 'play' && bound('fire', code)) latch.fire = !latch.fire;
+    if (holdFire() && G.state === 'play' && bound('fire', code)) latch.fire = !latch.fire;
     if (G.mode === 'link') { /* one tap starts rolling, the next one stops: no key has to be held */
       if (rollCode(code)) latch.f = latch.f === 1 ? 0 : 1; /* a click latches: how long it is held does not matter */
       if (bound('back', code)) latch.f = latch.f === 1 ? 0 : latch.f === -1 ? 0 : -1;
@@ -676,7 +677,7 @@ function updatePlayer(dt) {
   /* fire */
   P.fireCd -= dt; P.rocketCd -= dt;
   G.lock = mind ? findLock() : G.mode === 'link' ? linkLock(dt) : null;
-  const want = mind ? (!!G.lock || (fireHeld && !rest)) : HOLDFIRE ? latch.fire : down('fire');
+  const want = mind ? (!!G.lock || (fireHeld && !rest)) : holdFire() ? latch.fire : down('fire');
   if (want && P.fireCd <= 0) { P.fireCd = (mind ? 0.17 : 0.13) * (P.rapidT > 0 ? 0.6 : 1); fireBlaster(G.lock); }
   if (boost && Math.random() < 0.7) { v1.set(-sy, 0.1, -cy); v2.copy(P.pos).addScaledVector(v1, 1.6).setY(P.pos.y + 0.8); fx.jet(v2, v1, Math.random() < 0.5 ? 0xffa53a : 0xff2bd6, 2, 9, 0.35); }
 }
@@ -694,7 +695,7 @@ function updateDrop(dt) {
     for (const r of rings) scene.remove(r.mesh); rings = [];
     fx.wave(P.pos, 0xffffff, 9, 0.5); fx.burst(P.pos, 0xd8d2c0, 50, 10, 0.7, 8); SFX.land(); G.shake = 0.6;
     banner('ROLL OUT', `${bots.filter((b) => b.alive).length} RIVALS · LAST ONE ROLLING WINS`);
-    prompt(G.mode === 'mind' ? 'DRAG LEFT / RIGHT = TURN · UP = ROLL · BOTTOM = REST<small>point at a rival to fire · tap the buttons to boost, launch, surge</small>' : G.mode === 'link' ? 'RIGHT CLICK TO ROLL FORWARD · RIGHT CLICK AGAIN TO STOP<small>cursor aims and steers · left click fires' + (HOLDFIRE ? ' · click again to cease fire' : '') + '</small>' : '');
+    prompt(G.mode === 'mind' ? 'DRAG LEFT / RIGHT = TURN · UP = ROLL · BOTTOM = REST<small>point at a rival to fire · tap the buttons to boost, launch, surge</small>' : G.mode === 'link' ? 'RIGHT CLICK TO ROLL FORWARD · RIGHT CLICK AGAIN TO STOP<small>cursor aims and steers · left click opens fire, left click again stops</small>' : '');
   }
 }
 
@@ -903,7 +904,7 @@ const DIFFS = {
 let DF = DIFFS.normal;
 function setDiff(d) { if (!DIFFS[d]) d = 'normal'; G.diff = d; DF = DIFFS[d]; for (const b of document.querySelectorAll('.diff')) b.setAttribute('aria-checked', b.dataset.diff === d); }
 function setMode(m) { G.mode = m; renderBinds(); for (const b of document.querySelectorAll('.mode')) b.setAttribute('aria-checked', b.dataset.mode === m); document.body.classList.toggle('mind', m === 'mind'); hud.mindbar.hidden = m !== 'mind'; hud.keys.innerHTML = m !== 'mind' ? keyHelp() : ''; if (ui.note && !isTouch && !playBtn.disabled) ui.note.textContent = MODE_NOTE[m] || ''; }
-const MODE_NOTE = { link: 'Neuralink mode: right click rolls forward, right click again stops. The cursor steers, left click fires.', kb: 'Hold the keys to move. Everything can be remapped under Controls.' };
+const MODE_NOTE = { link: 'Neuralink mode: right click rolls forward, left click opens fire. Click again to stop either one. Nothing has to be held.', kb: 'Hold the keys to move. Everything can be remapped under Controls.' };
 function start() {
   audioInit(); ui.menu.hidden = true; ui.end.hidden = true; $('#pasteBox').hidden = true; $('#btnShare').textContent = 'Share on X'; ui.pause.hidden = true; ui.hud.hidden = false; document.body.classList.add('playing');
   setMode(G.mode); latch.f = 0; latch.boost = false; latch.fire = false; capture = null; newMatch(); if (G.mode !== 'mind' && !isTouch) grabPointer();
