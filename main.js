@@ -6,24 +6,28 @@
   const rand = (a, b) => a + Math.random() * (b - a);
   const MAG = '255,43,214', CY = '30,242,255';
 
-  /* ---------- boot sequence ---------- */
-  const boot = $('#boot');
-  const startPage = () => { boot.classList.add('is-done'); document.body.classList.add('is-live'); typeLead(); startGhost(); };
-  if (reduced || sessionStorage.getItem('dmr-booted')) {
-    boot.remove(); requestAnimationFrame(() => { document.body.classList.add('is-live'); typeLead(); startGhost(); });
+  /* ---------- boot sequence: head → implant → beam → reveal ---------- */
+  const boot = $('#boot'), bootfx = $('#bootfx');
+  const goLive = () => { document.body.classList.add('is-live'); typeLead(); startGhost(); };
+  if (reduced) {
+    boot.remove(); bootfx.remove(); requestAnimationFrame(goLive);
   } else {
-    const lines = ['> waking N1 implant ...', '> 1024 / 1024 electrodes online', '> decoding motor intent ...', '> link established. no hands required.'];
-    const log = $('#bootLog'), bar = $('#bootBar');
-    let i = 0;
-    const step = () => {
-      if (i < lines.length) {
-        log.textContent += lines[i] + '\n'; i++;
-        bar.style.width = (i / lines.length) * 100 + '%';
-        setTimeout(step, 330);
-      } else setTimeout(startPage, 380);
+    let seen = false;
+    try { seen = !!sessionStorage.getItem('dmr-booted'); sessionStorage.setItem('dmr-booted', '1'); } catch (e) {}
+    // first visit plays the full sequence, later page loads in the same session a short one
+    const T = seen ? { charge: 350, fire: 800, open: 1100 } : { charge: 1350, fire: 2300, open: 2640 };
+    const status = $('#bootStatus');
+    const place = () => {
+      const r = $('#bootImplant').getBoundingClientRect();
+      [boot, bootfx].forEach(el => { el.style.setProperty('--x', r.left + r.width / 2 + 'px'); el.style.setProperty('--y', r.top + r.height / 2 + 'px'); });
     };
-    step();
-    try { sessionStorage.setItem('dmr-booted', '1'); } catch (e) {}
+    place(); addEventListener('resize', place);
+    if (seen) boot.querySelectorAll('.boot__line, .boot__fill, .boot__implant, .boot__status').forEach(el => { el.style.transitionDuration = '.3s'; el.style.transitionDelay = '0s'; });
+    requestAnimationFrame(() => requestAnimationFrame(() => boot.classList.add('is-draw')));
+    setTimeout(() => { boot.classList.add('is-charge'); status.textContent = '1024 / 1024 ELECTRODES ONLINE'; }, T.charge);
+    setTimeout(() => { place(); boot.classList.add('is-fire'); bootfx.classList.add('is-fire'); status.textContent = 'LINK ESTABLISHED'; }, T.fire);
+    setTimeout(() => { place(); boot.classList.add('is-open'); bootfx.classList.add('is-open'); goLive(); }, T.open);
+    setTimeout(() => { removeEventListener('resize', place); boot.remove(); bootfx.remove(); }, T.open + 1400);
   }
 
   /* ---------- typed lead ---------- */

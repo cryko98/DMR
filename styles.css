@@ -42,26 +42,63 @@ strong { color: #fff; font-weight: 700; }
 .progress i { display: block; height: 100%; width: 0; background: var(--grad); box-shadow: 0 0 12px var(--mag); }
 
 /* ---------- boot ---------- */
+@property --r { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .boot {
-  position: fixed; inset: 0; z-index: 200; background: var(--bg);
+  --x: 50vw; --y: 30vh; --r: 0px;
+  position: fixed; inset: 0; z-index: 200;
+  background: radial-gradient(ellipse 70% 60% at 50% 45%, #150b33, var(--bg) 72%);
   display: grid; place-items: center;
-  transition: opacity .6s ease, visibility .6s;
+  -webkit-mask-image: radial-gradient(circle at var(--x) var(--y), transparent calc(var(--r) - 70px), #000 var(--r));
+  mask-image: radial-gradient(circle at var(--x) var(--y), transparent calc(var(--r) - 70px), #000 var(--r));
 }
-.boot.is-done { opacity: 0; visibility: hidden; }
-.boot__inner { width: min(420px, 86vw); }
-.boot__ring {
-  width: 84px; height: 84px; border-radius: 50%; margin-bottom: 26px;
-  display: grid; place-items: center; position: relative;
+.boot.is-open { --r: 160vmax; transition: --r 1.15s cubic-bezier(.65, 0, .25, 1); pointer-events: none; }
+.boot__stage { display: flex; flex-direction: column; align-items: center; gap: 22px; transition: transform .5s ease, filter .3s; }
+.boot__head { width: min(66vw, 420px, 52svh); height: auto; overflow: visible; filter: drop-shadow(0 0 14px rgba(30,242,255,.35)); }
+.boot__line { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 1.25s cubic-bezier(.5, 0, .2, 1); }
+.boot__line--thin { transition-delay: .5s; transition-duration: .7s; }
+.boot__fill { opacity: 0; transition: opacity 1s .5s; }
+.boot__threads path { stroke-dasharray: 1; stroke-dashoffset: 1; opacity: .9; transition: stroke-dashoffset .7s ease-out; }
+.boot__threads path:nth-child(2) { transition-delay: .06s; } .boot__threads path:nth-child(3) { transition-delay: .12s; }
+.boot__threads path:nth-child(4) { transition-delay: .18s; } .boot__threads path:nth-child(5) { transition-delay: .24s; }
+.boot__threads path:nth-child(6) { transition-delay: .3s; } .boot__threads path:nth-child(7) { transition-delay: .36s; }
+.boot__nodes circle { opacity: 0; transition: opacity .3s .6s; filter: drop-shadow(0 0 5px currentColor); }
+.boot__implant { opacity: 0; transform-box: fill-box; transform-origin: center; transform: scale(.2); transition: opacity .4s .7s, transform .5s .7s cubic-bezier(.3, 1.6, .5, 1); filter: drop-shadow(0 0 8px #1ef2ff) drop-shadow(0 0 20px #1ef2ff); }
+.boot__charge { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.boot__status { font: 500 11px var(--mono); letter-spacing: .3em; color: var(--cy); text-align: center; min-height: 1.4em; opacity: 0; transition: opacity .5s .3s; }
+
+.boot.is-draw .boot__line { stroke-dashoffset: 0; }
+.boot.is-draw .boot__fill, .boot.is-draw .boot__status { opacity: 1; }
+.boot.is-draw .boot__implant { opacity: 1; transform: scale(1); }
+.boot.is-charge .boot__threads path { stroke-dashoffset: 0; }
+.boot.is-charge .boot__nodes circle { opacity: 1; animation: blink .5s infinite; }
+.boot.is-charge .boot__charge { animation: charge .45s ease-in infinite; }
+.boot.is-charge .boot__implant { animation: implant .3s ease-in-out infinite alternate; }
+.boot.is-fire .boot__stage { transform: translateY(6px) scale(.985); filter: brightness(1.7) saturate(1.3); }
+.boot.is-fire .boot__status { color: #fff; }
+
+.bootfx { --x: 50vw; --y: 30vh; --r: 0px; position: fixed; inset: 0; z-index: 201; pointer-events: none; overflow: hidden; }
+.bootfx i { position: absolute; display: block; }
+.bootfx__beam {
+  left: var(--x); top: var(--y); width: 8px; height: 150vh; border-radius: 4px; opacity: 0;
+  transform: translate(-50%, -100%) scaleY(0); transform-origin: 50% 100%;
+  background: linear-gradient(to top, #fff 0, #fff 30%, var(--cy) 60%, var(--mag));
+  box-shadow: 0 0 24px 6px var(--cy), 0 0 90px 22px var(--mag);
 }
-.boot__ring::before {
-  content: ""; position: absolute; inset: -6px; border-radius: 50%;
-  border: 2px solid transparent; border-top-color: var(--cy); border-right-color: var(--mag);
-  animation: spin 1s linear infinite;
+.bootfx.is-fire .bootfx__beam { opacity: 1; transform: translate(-50%, -100%) scaleY(1); transition: transform .32s cubic-bezier(.2, .9, .2, 1); }
+.bootfx.is-open .bootfx__beam { width: 70px; opacity: 0; transition: width .6s ease-out, opacity .7s ease-out .1s; }
+.bootfx__flash { inset: 0; opacity: 0; background: radial-gradient(circle at var(--x) var(--y), #fff 0, rgba(30,242,255,.75) 12%, rgba(255,43,214,.3) 34%, transparent 62%); }
+.bootfx.is-fire .bootfx__flash { animation: flash .75s ease-out forwards; }
+.bootfx__ring {
+  left: var(--x); top: var(--y); width: calc(var(--r) * 2); height: calc(var(--r) * 2); border-radius: 50%;
+  transform: translate(-50%, -50%); opacity: 0;
+  border: 3px solid #fff; box-shadow: 0 0 30px 8px var(--cy), 0 0 90px 24px var(--mag), inset 0 0 40px 6px var(--cy);
 }
-.boot__ring img { width: 64px; height: 64px; border-radius: 50%; }
-.boot__log { font: 500 12px/1.9 var(--mono); color: var(--cy); min-height: 96px; white-space: pre-wrap; }
-.boot__bar { height: 2px; background: var(--line); margin-top: 14px; }
-.boot__bar i { display: block; height: 100%; width: 0; background: var(--grad); transition: width .25s; }
+.bootfx.is-open { --r: 160vmax; transition: --r 1.15s cubic-bezier(.65, 0, .25, 1); }
+.bootfx.is-open .bootfx__ring { width: calc(var(--r) * 2 - 60px); height: calc(var(--r) * 2 - 60px); opacity: 1; }
+
+@keyframes charge { 0% { opacity: .9; transform: scale(2.6); } 100% { opacity: 0; transform: scale(.5); } }
+@keyframes implant { to { transform: scale(1.5); } }
+@keyframes flash { 0% { opacity: 0; } 18% { opacity: 1; } 100% { opacity: 0; } }
 
 /* ---------- nav ---------- */
 .nav {
