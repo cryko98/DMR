@@ -785,7 +785,7 @@ function setDiff(d) { if (!DIFFS[d]) d = 'normal'; G.diff = d; DF = DIFFS[d]; fo
 function setMode(m) { G.mode = m; renderBinds(); for (const b of document.querySelectorAll('.mode')) b.setAttribute('aria-checked', b.dataset.mode === m); document.body.classList.toggle('mind', m === 'mind'); hud.mindbar.hidden = m !== 'mind'; hud.keys.innerHTML = m !== 'mind' ? keyHelp() : ''; if (ui.note && !isTouch && !playBtn.disabled) ui.note.textContent = MODE_NOTE[m] || ''; }
 const MODE_NOTE = { link: 'Neuralink mode: right click rolls forward, right click again stops. The cursor steers, left click fires.', kb: 'Hold the keys to move. Everything can be remapped under Controls.' };
 function start() {
-  audioInit(); ui.menu.hidden = true; ui.end.hidden = true; ui.pause.hidden = true; ui.hud.hidden = false; document.body.classList.add('playing');
+  audioInit(); ui.menu.hidden = true; ui.end.hidden = true; $('#pasteBox').hidden = true; $('#btnShare').textContent = 'Share on X'; ui.pause.hidden = true; ui.hud.hidden = false; document.body.classList.add('playing');
   setMode(G.mode); latch.f = 0; latch.boost = false; latch.fire = false; capture = null; newMatch(); if (G.mode !== 'mind' && !isTouch) grabPointer();
 }
 function pause() { if (!inMatch()) return; G.prev = G.state; G.state = 'paused'; ui.pause.hidden = false; fireHeld = false; latch.fire = false; if (document.pointerLockElement) document.exitPointerLock(); document.body.classList.remove('playing'); }
@@ -824,12 +824,15 @@ const cardBlob = () => new Promise((res) => $('#card').toBlob(res, 'image/png'))
 const shareText = () => { const i = cardInfo || { won: false, place: 0, kills: 0, diff: 'ROLLER' }; return `${i.won ? 'I just won' : `I placed #${i.place} in`} Last Man Rolln ${i.won ? '🏆' : ''} with ${i.kills} elim${i.kills === 1 ? '' : 's'} on ${i.diff}${G.mode === 'link' ? ', in Neuralink mode' : ''}. Can you beat it? $DMR`.replace(/  +/g, ' '); };
 async function saveCard() { const b = await cardBlob(); if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'last-man-rolln.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 async function shareCard() {
-  const note = $('#shareNote'), b = await cardBlob(), file = b && typeof File === 'function' ? new File([b], 'last-man-rolln.png', { type: 'image/png' }) : null;
+  const box = $('#pasteBox'), b = await cardBlob(), file = b && typeof File === 'function' ? new File([b], 'last-man-rolln.png', { type: 'image/png' }) : null;
   if (file && isTouch && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text: shareText() + ' https://' + SITE }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
-  /* X cannot take a picture through a link, so put the card on the clipboard to paste, or save it to attach */
-  let how = 'saved'; try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); how = 'copied'; } catch (e) { saveCard(); }
-  note.textContent = how === 'copied' ? 'Card copied. Paste it into the post with Ctrl+V.' : 'Card saved. Attach it to the post.'; note.hidden = false;
-  window.open('https://x.com/intent/post?text=' + encodeURIComponent(shareText()) + '&url=' + encodeURIComponent('https://' + SITE), '_blank', 'noopener');
+  /* X cannot take a picture through a link: the card goes on the clipboard, and the next step tells the player to paste it */
+  let copied = true; try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); } catch (e) { copied = false; saveCard(); }
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  $('#pasteTitle').textContent = copied ? '✓ CARD COPIED' : '✓ CARD SAVED';
+  $('#pasteHow').innerHTML = copied ? `When the post opens, click into it and press <kbd>${mac ? '⌘' : 'Ctrl'}</kbd><i>+</i><kbd>V</kbd> to paste the card.` : 'When the post opens, attach <b>last-man-rolln.png</b> from your downloads.';
+  $('#btnOpenX').href = 'https://x.com/intent/post?text=' + encodeURIComponent(shareText()) + '&url=' + encodeURIComponent('https://' + SITE);
+  box.hidden = false; $('#btnShare').textContent = copied ? 'Copy card again' : 'Share on X'; box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 $('#btnShare').addEventListener('click', shareCard); $('#btnSave').addEventListener('click', saveCard);
 function win() { if (G.state === 'over') return; SFX.win(); banner('#1 LAST MAN ROLLN', 'NOTHING STOPS THE ROLL'); endScreen(true, 1); }
