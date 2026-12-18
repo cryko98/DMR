@@ -44,6 +44,13 @@
     <button data-act="surge"><b>SURGE</b><small>hover</small></button>
     <button data-act="pause"><b>II</b><small>pause</small></button>
   </div>
+  <div id="think" hidden>
+    <header><i></i>NEURAL LINK<b>LIVE</b></header>
+    <canvas id="thinkCv" width="220" height="104"></canvas>
+    <div class="think__btns"><span id="thL">L CLICK</span><span id="thR">R CLICK</span></div>
+    <div class="think__say" id="thSay">CURSOR = AIM</div>
+    <div class="think__stat"><span>CLICKS <b id="thN">0</b></span><span>KEYS <b id="thK">0</b></span></div>
+  </div>
   <div id="keys"></div>
   <div id="ret"><i></i></div>
   <div id="lock" hidden></div>
@@ -98,6 +105,7 @@
     <div class="row">
       <button class="alt" id="btnRestart">Restart</button>
       <button class="alt" id="btnSound">Sound: on</button>
+      <button class="alt" id="btnMusic">Music: on</button>
       <a class="alt" href="/">Exit</a>
     </div>
   </div>

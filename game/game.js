@@ -52,7 +52,7 @@ function audioInit() {
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)(); master = AC.createGain(); master.gain.value = 0.5; master.connect(AC.destination);
     noiseBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    shotInit(); loadSamples();
+    shotInit(); loadSamples(); musicInit();
   } catch (e) { AC = null; }
 }
 /* recorded CC0 effects (Kenney Sci-Fi Sounds, Digital SFX Set); the synth below is the fallback when a file cannot be decoded */
@@ -108,6 +108,35 @@ function updateAmbient(dt) {
   amb.engG.gain.setTargetAtTime(on && G.state === 'play' ? 0.05 + sp * 0.2 : 0, t, 0.12); amb.eng.playbackRate.setTargetAtTime(0.75 + sp * 0.85, t, 0.15);
   amb.windG.gain.setTargetAtTime(!on ? 0 : G.state === 'drop' ? 0.2 : 0.03 + sp * 0.05, t, 0.4);
 }
+/* music: a recorded synthwave loop (CC0) that sounds muffled in the airship, opens up on the ground, pushes harder as
+   the storm closes, and hands over to a boss track for the final duel */
+const mus = { buf: {}, main: null, duel: null, gM: null, gD: null, lp: null, duelOn: false };
+let musicOn = store0('dmr.music') !== false;
+function store0(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+function musicInit() {
+  mus.lp = AC.createBiquadFilter(); mus.lp.type = 'lowpass'; mus.lp.frequency.value = 700; mus.lp.connect(master);
+  mus.gM = AC.createGain(); mus.gM.gain.value = 0; mus.gM.connect(mus.lp); mus.gD = AC.createGain(); mus.gD.gain.value = 0; mus.gD.connect(mus.lp);
+  for (const n of ['music', 'duel']) fetch(new URL('./assets/sfx/' + n + '.ogg', import.meta.url)).then((r) => r.arrayBuffer()).then((b) => AC.decodeAudioData(b)).then((buf) => { mus.buf[n] = buf; if (n === 'music') { mus.main = AC.createBufferSource(); mus.main.buffer = buf; mus.main.loop = true; mus.main.connect(mus.gM); mus.main.start(); } }).catch(() => {});
+}
+function musicDuel(on) {
+  if (!AC || on === mus.duelOn) return; mus.duelOn = on;
+  if (on && mus.buf.duel) { mus.duel = AC.createBufferSource(); mus.duel.buffer = mus.buf.duel; mus.duel.loop = true; mus.duel.connect(mus.gD); mus.duel.start(); }
+  else if (mus.duel) { const d = mus.duel; mus.duel = null; setTimeout(() => { try { d.stop(); } catch (e) { /* already stopped */ } }, 1500); }
+}
+function updateMusic() {
+  if (!AC || !mus.gM) return; const t = AC.currentTime, st = G.state, live = st === 'play' || st === 'drop' || st === 'intro';
+  const duel = mus.duelOn && !!mus.duel && (st === 'play' || st === 'paused');
+  let vol = 0, cut = 700;
+  if (soundOn && musicOn && st !== 'menu') {
+    const ph = Math.min(G.zone.phase, 5) / 5;
+    if (st === 'intro') { vol = 0.26; cut = 650; } else if (st === 'drop') { vol = 0.3; cut = 2200; }
+    else if (st === 'play') { vol = 0.24 + ph * 0.1; cut = 5200 + ph * 12000; }
+    else if (st === 'paused') { vol = 0.14; cut = 480; } else { vol = G.won ? 0.34 : 0.16; cut = G.won ? 16000 : 900; }
+  }
+  mus.gM.gain.setTargetAtTime(duel ? 0 : vol, t, live ? 0.6 : 0.3); mus.gD.gain.setTargetAtTime(duel ? Math.max(vol, 0.3) * (st === 'paused' ? 0.4 : 1.15) : 0, t, 0.5);
+  mus.lp.frequency.setTargetAtTime(duel && st === 'play' ? 18000 : cut, t, 0.5);
+}
+function toggleMusic() { musicOn = !musicOn; store.set('dmr.music', musicOn); $('#btnMusic').textContent = `Music: ${musicOn ? 'on' : 'off'}`; }
 /* soft victory swell instead of a beepy arpeggio */
 function chord(freqs, dur, vol) { if (!AC || !soundOn) return; const t = AC.currentTime; freqs.forEach((f, i) => { for (const [type, mul, v] of [['sine', 1, 1], ['triangle', 2, 0.25]]) { const o = AC.createOscillator(), gn = AC.createGain(); o.type = type; o.frequency.value = f * mul; gn.gain.setValueAtTime(0.0001, t + i * 0.09); gn.gain.exponentialRampToValueAtTime(vol * v, t + i * 0.09 + 0.08); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(gn); gn.connect(shotBus || master); o.start(t + i * 0.09); o.stop(t + dur + 0.05); } }); }
 const SFX = {
@@ -235,6 +264,32 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } cat
 const BIND = {}; { const saved = store.get('dmr.binds') || {}; for (const [k] of ACTIONS) BIND[k] = Array.isArray(saved[k]) ? saved[k].filter((c) => typeof c === 'string') : DEF_BINDS[k].slice(); }
 let SENS = clamp(+store.get('dmr.sens') || 1, 0.3, 2.5), capture = null, swallowClick = false;
 const latch = { f: 0, boost: false, fire: false };
+/* thought HUD (Neuralink mode): shows viewers what is being done by cursor and click alone */
+const TH = { x: 0, y: 0, trail: [], n: 0, k: 0, l: 0, r: 0, sayT: 0, el: null, cv: null };
+function think(text) { const e = document.getElementById('thSay'); if (!e) return; e.textContent = text; e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); TH.sayT = 2.2; }
+function thinkInput(code) {
+  if (G.mode !== 'link' || !inMatch()) return;
+  const isMouse = code.startsWith('Mouse'); if (code.startsWith('Pad')) return;
+  if (isMouse) { TH.n++; if (code === 'Mouse0') TH.l = 1; else TH.r = 1; } else TH.k++;
+  const pre = isMouse ? 'CLICK → ' : 'KEY → ';
+  if (rollCode(code)) think(pre + (latch.f === 1 ? 'ROLL FORWARD' : 'STOP')); else if (bound('fire', code)) think(pre + (HOLDFIRE ? (latch.fire ? 'OPEN FIRE' : 'CEASE FIRE') : 'FIRE'));
+  else if (bound('rocket', code)) think(pre + 'ROCKET'); else if (bound('surge', code)) think(pre + 'NEURAL SURGE'); else if (bound('boost', code)) think(pre + 'BOOST'); else if (bound('jump', code)) think(pre + 'JUMP'); else if (bound('back', code)) think(pre + 'REVERSE');
+}
+function updateThink(dt) {
+  const el = TH.el || (TH.el = document.getElementById('think')); if (!el) return;
+  const on = G.mode === 'link' && (G.state === 'play' || G.state === 'drop'); if (el.hidden === on) el.hidden = !on; if (!on) return;
+  TH.x *= Math.max(0, 1 - dt * 1.6); TH.y *= Math.max(0, 1 - dt * 1.6); TH.trail.push(TH.x, TH.y); if (TH.trail.length > 90) TH.trail.splice(0, 2);
+  TH.l = Math.max(0, TH.l - dt * 4); TH.r = Math.max(0, TH.r - dt * 4); TH.sayT -= dt;
+  if (TH.sayT <= 0 && TH.sayT > -9) { TH.sayT = -10; const e = document.getElementById('thSay'); e.textContent = G.lock ? 'TRACKING TARGET' : 'CURSOR = AIM'; }
+  document.getElementById('thL').style.setProperty('--on', TH.l.toFixed(2)); document.getElementById('thR').style.setProperty('--on', TH.r.toFixed(2));
+  document.getElementById('thN').textContent = TH.n; document.getElementById('thK').textContent = TH.k;
+  const cv = TH.cv || (TH.cv = document.getElementById('thinkCv')), c = cv.getContext('2d'), W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+  c.clearRect(0, 0, W, H); c.strokeStyle = 'rgba(30,242,255,.16)'; c.lineWidth = 1; c.beginPath(); c.moveTo(cx, 6); c.lineTo(cx, H - 6); c.moveTo(6, cy); c.lineTo(W - 6, cy); c.stroke(); c.beginPath(); c.arc(cx, cy, 30, 0, 6.3); c.stroke();
+  const n = TH.trail.length / 2; c.lineCap = 'round';
+  for (let i = 1; i < n; i++) { const a = i / n; c.strokeStyle = `rgba(${G.lock ? '255,210,58' : '30,242,255'},${a * 0.9})`; c.lineWidth = 1 + a * 2.5; c.beginPath(); c.moveTo(cx + TH.trail[i * 2 - 2], cy + TH.trail[i * 2 - 1]); c.lineTo(cx + TH.trail[i * 2], cy + TH.trail[i * 2 + 1]); c.stroke(); }
+  c.fillStyle = G.lock ? '#ffd23a' : '#fff'; c.shadowColor = G.lock ? '#ffd23a' : '#1ef2ff'; c.shadowBlur = 12; c.beginPath(); c.arc(cx + TH.x, cy + TH.y, 4.5 + (TH.l + TH.r) * 4, 0, 6.3); c.fill(); c.shadowBlur = 0;
+}
+document.addEventListener('mousemove', (e) => { TH.x = clamp(TH.x + e.movementX * 0.22, -100, 100); TH.y = clamp(TH.y + e.movementY * 0.22, -46, 46); });
 let HOLDFIRE = !!store.get('dmr.holdfire'); /* one click starts firing, the next one stops */
 /* Neuralink mode: the right click (whatever is bound to Aim) rolls the chair instead of zooming */
 const isLink = () => G.mode === 'link', rollCode = (code) => bound('fwd', code) || bound('aim', code);
@@ -264,6 +319,7 @@ function press(code) {
       if (bound('back', code)) latch.f = latch.f === 1 ? 0 : latch.f === -1 ? 0 : -1;
       if (bound('boost', code)) latch.boost = !latch.boost;
     }
+    thinkInput(code);
   }
   if (bound('pause', code)) { if (G.state === 'paused') resume(); else if (inMatch()) pause(); }
 }
@@ -356,6 +412,7 @@ function newMatch() {
   const zo = rand(-70, 70), ang = rand(-0.25, 0.25);
   shipS.dir.set(Math.cos(ang), 0, Math.sin(ang)); shipS.pos.set(-300, 150, zo);
   G.time = 0; G.live = false; G.lock = null; G.won = false; G.introT = 0; G.tip = 0;
+  musicDuel(false); TH.n = 0; TH.k = 0; TH.trail.length = 0; TH.x = TH.y = 0; think('CURSOR = AIM');
   G.lockC = null; G.lockT = 0; G.lockCd = 0; G.duel = null; G.beat = 0; G.beatN = 0; P.streak = 0; P.streakT = 0; P.best = 0; P.rapidT = 0; hud.duel.hidden = true; hud.streak.hidden = true;
   HU.aimPitch = 0; HU.setMode('aim'); hero.visible = true;
   G.state = 'intro';
@@ -419,14 +476,14 @@ function startDuel() {
   const b = bots.find((o) => o.alive); if (!b || G.duel) return; G.duel = b;
   b.maxHp = Math.round(DF.hp * 1.6); b.hp = b.maxHp; b.acc *= 1.15; b.coverCd = 0; b.enemy = null; b.think = 0;
   hud.duelName.textContent = b.name; banner('FINAL DUEL', `${b.name} IS THE LAST ONE STANDING`);
-  tone('sawtooth', 110, 55, 0.9, 0.12); tone('sawtooth', 165, 82, 0.9, 0.08, 0.05); G.shake = Math.max(G.shake, 0.4); G.beat = 1;
+  tone('sawtooth', 110, 55, 0.9, 0.12); tone('sawtooth', 165, 82, 0.9, 0.08, 0.05); G.shake = Math.max(G.shake, 0.4); G.beat = 1; musicDuel(true);
 }
 function updateDuel(dt) {
   P.streakT -= dt; P.rapidT -= dt; if (P.streakT <= 0) P.streak = 0;
   const b = G.duel; if (!b || !b.alive || G.state !== 'play') return;
   G.beat -= dt; if (G.beat <= 0) { /* heartbeat that quickens as either fighter gets low */
     const low = Math.min(b.hp / b.maxHp, P.hp / 100); G.beat = 0.34 + 0.36 * clamp(low, 0, 1); G.beatN++;
-    tone('sine', 78, 42, 0.16, 0.24); tone('sine', 62, 38, 0.14, 0.16, 0.13); if (G.beatN % 4 === 0) tone('triangle', 196, 185, 0.5, 0.035); if (G.beatN % 8 === 4) tone('triangle', 233, 220, 0.5, 0.035);
+    tone('sine', 78, 42, 0.16, 0.2); tone('sine', 62, 38, 0.14, 0.13, 0.13); if (G.beatN % 4 === 0) tone('triangle', 196, 185, 0.5, 0.035); if (G.beatN % 8 === 4) tone('triangle', 233, 220, 0.5, 0.035);
   }
 }
 function hurtPlayer(dmg, from) {
@@ -499,10 +556,10 @@ function doSurge() {
 function linkLock(dt) {
   const r = aimRay(); let cur = G.lock; G.lockCd -= dt;
   const offOf = (b) => { chest(b, v4).sub(r.origin); const t = v4.dot(r.direction); return t < 4 || t > 110 ? 9 : Math.sqrt(Math.max(0, v4.lengthSq() - t * t)) / t; };
-  if (cur && (!cur.alive || offOf(cur) > 0.17 || !los(P, cur))) { cur = null; G.lockC = null; G.lockT = 0; G.lockCd = 0.45; }
+  if (cur && (!cur.alive || offOf(cur) > 0.17 || !los(P, cur))) { think(cur.alive ? 'LOCK RELEASED' : 'TARGET DOWN'); cur = null; G.lockC = null; G.lockT = 0; G.lockCd = 0.45; }
   if (!cur && G.lockCd <= 0) {
     let best = null, bo = 0.05; for (const b of bots) { if (!b.alive || !b.mesh.visible) continue; const o = offOf(b); if (o < bo) { bo = o; best = b; } }
-    if (best && best === G.lockC) { G.lockT += dt; if (G.lockT >= 0.5 && los(P, best)) { cur = best; tone('sine', 880, 1500, 0.09, 0.07); tone('sine', 1500, 1500, 0.07, 0.05, 0.09); } } else { G.lockC = best; G.lockT = 0; }
+    if (best && best === G.lockC) { G.lockT += dt; if (G.lockT >= 0.5 && los(P, best)) { cur = best; think('TARGET LOCKED'); tone('sine', 880, 1500, 0.09, 0.07); tone('sine', 1500, 1500, 0.07, 0.05, 0.09); } } else { G.lockC = best; G.lockT = 0; }
   }
   const show = cur || (G.lockT > 0.08 ? G.lockC : null);
   if (show) { chest(show, v1).project(camera); show._sx = (v1.x * 0.5 + 0.5) * innerWidth; show._sy = (-v1.y * 0.5 + 0.5) * innerHeight; if (cur && locked) { const k = Math.min(1, dt * 5); P.yaw -= v1.x * 0.62 * k; P.pitch = clamp(P.pitch + v1.y * 0.36 * k, -1.15, 0.9); } }
@@ -791,7 +848,7 @@ function start() {
 function pause() { if (!inMatch()) return; G.prev = G.state; G.state = 'paused'; ui.pause.hidden = false; fireHeld = false; latch.fire = false; if (document.pointerLockElement) document.exitPointerLock(); document.body.classList.remove('playing'); }
 function resume() { if (G.state !== 'paused') return; G.state = G.prev; ui.pause.hidden = true; document.body.classList.add('playing'); wasLocked = false; if (G.mode !== 'mind' && !isTouch) grabPointer(); }
 function endScreen(won, place) {
-  G.state = 'over'; G.won = won; G.lock = null; prompt(''); wasLocked = false; if (document.pointerLockElement) document.exitPointerLock(); document.body.classList.remove('playing');
+  G.state = 'over'; G.won = won; G.lock = null; musicDuel(false); prompt(''); wasLocked = false; if (document.pointerLockElement) document.exitPointerLock(); document.body.classList.remove('playing');
   ui.end.classList.toggle('lose', !won); $('#endKicker').textContent = won ? 'MOVED BY THOUGHT' : 'ELIMINATED'; $('#endTitle').textContent = won ? '#1 LAST MAN ROLLN' : 'THE CHAIR ROLLS AGAIN';
   $('#eplace').textContent = `#${place}`; $('#ekills').textContent = P.kills; $('#etime').textContent = `${Math.floor(G.time / 60)}:${String(Math.floor(G.time % 60)).padStart(2, '0')}`;
   drawCard(won, place);
@@ -856,7 +913,7 @@ setDiff(store.get('dmr.diff') || 'normal');
   renderBinds();
 }
 ui.play.addEventListener('click', start); $('#btnAgain').addEventListener('click', start); $('#btnResume').addEventListener('click', resume);
-$('#btnRestart').addEventListener('click', start); $('#btnSound').addEventListener('click', toggleSound);
+$('#btnRestart').addEventListener('click', start); $('#btnSound').addEventListener('click', toggleSound); $('#btnMusic').addEventListener('click', toggleMusic); $('#btnMusic').textContent = `Music: ${musicOn ? 'on' : 'off'}`;
 setMode(G.mode); if (isTouch) ui.note.textContent = 'Touch: drag your finger to steer, the chair fires by itself.';
 
 /* ---------- main loop ---------- */
@@ -875,7 +932,7 @@ function tick(dt) {
     if (inMatch()) { G.time += dt; updateZone(dt); }
     if (G.state === 'drop') updateDrop(dt); else if (G.state === 'play') updatePlayer(dt);
     if (G.state !== 'menu') { updateBots(dt); updatePickups(dt); }
-    pollPad(dt); updateAmbient(dt); if (world.cull) world.cull(camera.position); if (G.state === 'play') { updateDwell(dt); updateDuel(dt); if (G.tip > 0) { G.tip -= dt; if (G.tip <= 0) prompt(''); } }
+    pollPad(dt); updateAmbient(dt); updateMusic(); updateThink(dt); if (world.cull) world.cull(camera.position); if (G.state === 'play') { updateDwell(dt); updateDuel(dt); if (G.tip > 0) { G.tip -= dt; if (G.tip <= 0) prompt(''); } }
     if (G.state === 'over' && G.won) { confT -= dt; if (confT <= 0) { confT = 0.12; v1.set(P.pos.x + rand(-7, 7), P.pos.y + rand(5, 9), P.pos.z + rand(-7, 7)); fx.burst(v1, [0xffd23a, 0xff2bd6, 0x1ef2ff, 0xffffff][Math.floor(Math.random() * 4)], 14, 5, 1.6, 6, 0); } }
     updateHero(dt); updateCamera(dt); fx.update(dt);
     if (G.state !== 'menu') { updateHUD(); updateReticle(); }
@@ -885,4 +942,4 @@ function tick(dt) {
 requestAnimationFrame(frame);
 
 /* test / debug hook (no gameplay effect) */
-window.__dmr = { press, release, latch, BIND, renderer, scene, camera, world, post: (v) => { if (v === false) { composerKeep = composer || composerKeep; composer = null; } else if (composerKeep) composer = composerKeep; }, G, P, get bots() { return bots; }, start, setMode, doDrop, doRocket, doSurge, win, lose: () => lose(null), tick, keys, fire: (v) => { fireHeld = v; }, fireAt: fireBlaster, get crates() { return crates; }, cursor: (x, y) => { mx = x; my = y; }, hurtBot, setDiff, startDuel, shareText, drawCard, render: () => renderer.render(scene, camera) };
+window.__dmr = { press, release, latch, BIND, renderer, scene, camera, world, post: (v) => { if (v === false) { composerKeep = composer || composerKeep; composer = null; } else if (composerKeep) composer = composerKeep; }, G, P, get bots() { return bots; }, start, setMode, doDrop, doRocket, doSurge, win, lose: () => lose(null), tick, keys, fire: (v) => { fireHeld = v; }, fireAt: fireBlaster, get crates() { return crates; }, cursor: (x, y) => { mx = x; my = y; }, hurtBot, setDiff, startDuel, shareText, drawCard, mus, TH, render: () => renderer.render(scene, camera) };
