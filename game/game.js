@@ -162,7 +162,7 @@ const SFX = {
 
 /* ---------- collision / ray helpers ---------- */
 function floorAt(x, z, y) {
-  let g = groundAt(x, z);
+  let g = world.surf(x, z); /* the drawn terrain, not the smooth height function: the two differ on slopes */
   for (const b of world.boxes) if (x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && y >= b.maxY - 0.8) g = Math.max(g, b.maxY);
   return g;
 }
@@ -701,7 +701,9 @@ function updateBots(dt) {
       const ox = b.pos.x, oz = b.pos.z; b.pos.x += Math.sin(b.mvYaw) * b.spd * dt; b.pos.z += Math.cos(b.mvYaw) * b.spd * dt; pushOut(b.pos, 1.1);
       if (heightAt(b.pos.x, b.pos.z) < 0.4 && !out) { b.pos.x = ox; b.pos.z = oz; b.modeT = 0; b.strafe *= -1; b.spd = 0; }
     }
-    b.pos.y = groundAt(b.pos.x, b.pos.z);
+    { /* stand on the drawn terrain: the highest point under the feet, eased so facets do not make them hop */
+      const r = 0.35, gy = Math.max(world.surf(b.pos.x, b.pos.z), world.surf(b.pos.x + r, b.pos.z), world.surf(b.pos.x - r, b.pos.z), world.surf(b.pos.x, b.pos.z + r), world.surf(b.pos.x, b.pos.z - r));
+      b.pos.y = b.pos.y < gy ? gy : Math.max(gy, b.pos.y - 12 * dt); }
     const moving = b.spd > 0.6, crouch = (b.mode === 'cover' && b.modeT > 0 && ml < 1.5) || (b.mode === 'hold' && b.sneak), face = b.enemy && b.mode !== 'cover' ? Math.atan2(b.enemy.pos.x - b.pos.x, b.enemy.pos.z - b.pos.z) : moving ? b.mvYaw : lookYaw ?? b.yaw;
     b.yaw = angLerp(b.yaw, face, Math.min(1, dt * (b.enemy ? 7 : 3))); b.mesh.rotation.y = b.yaw; { /* rivals behind the camera or far away are neither animated nor drawn */ const cx = b.pos.x - camera.position.x, cz = b.pos.z - camera.position.z, cd = Math.hypot(cx, cz), vis = cd < 28 || (cd < 320 && (cx * camDir.x + cz * camDir.z) / cd > 0.3); b.mesh.visible = vis; if (vis) b.mesh.userData.tick(dt, b.spd, crouch); }
     /* shoot */
