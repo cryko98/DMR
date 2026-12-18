@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$DMR — DeadManRolln | The first Neuralink powered coin</title>
+<meta name="description" content="$DMR (DeadManRolln) — a Solana memecoin created by thought alone. Zach McManus, Neuralink's 22nd recipient, built it with his mind to secure his family's future.">
+<meta property="og:title" content="$DMR — DeadManRolln">
+<meta property="og:description" content="The first Neuralink powered coin. Created by thought. Built for family.">
+<meta property="og:image" content="assets/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#05030d">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Knewave&family=Manrope:wght@400;500;600;700&family=Unbounded:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="preload" as="image" href="assets/hero.webp">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- boot sequence -->
+<div class="boot" id="boot" aria-hidden="true">
+  <div class="boot__inner">
+    <div class="boot__ring"><img src="assets/favicon.png" alt=""></div>
+    <pre class="boot__log" id="bootLog"></pre>
+    <div class="boot__bar"><i id="bootBar"></i></div>
+  </div>
+</div>
+
+<div class="scanlines" aria-hidden="true"></div>
+<div class="progress" aria-hidden="true"><i id="progress"></i></div>
+
+<header class="nav" id="nav">
+  <a class="nav__brand" href="#top">
+    <img src="assets/favicon.png" alt="" width="36" height="36">
+    <span>$DMR</span>
+  </a>
+  <nav class="nav__links" aria-label="Sections">
+    <a href="#signal">Signal</a>
+    <a href="#decode">Decode</a>
+    <a href="#why">Why</a>
+    <a href="#token">Token</a>
+    <a href="#buy">How to buy</a>
+  </nav>
+  <div class="nav__status"><i></i><span>LINK ACTIVE</span></div>
+  <a class="btn btn--sm" href="https://pump.fun/coin/63hc4n3M1wjJCie9Ri1t78971Ky51uH3MBkr1dYBpump" target="_blank" rel="noopener">Buy $DMR</a>
+</header>
+
+<main id="top">
+
+<!-- ============ HERO ============ -->
+<section class="hero" id="hero">
+  <div class="hero__bg" id="heroBg"></div>
+  <canvas class="hero__net" id="net" aria-hidden="true"></canvas>
+  <div class="hero__vignette"></div>
+
+  <div class="hud hud--tl">
+    <span>N1 IMPLANT // PRIME STUDY</span>
+    <span>PARTICIPANT <b>022</b></span>
+  </div>
+  <div class="hud hud--tr">
+    <span>CH <b id="hudCh">1024</b> / 1024</span>
+    <span>SPIKE RATE <b id="hudRate">00.0</b> Hz</span>
+  </div>
+
+  <div class="hero__grid">
+    <div class="hero__copy">
+      <p class="eyebrow"><i class="dot"></i> First Neuralink powered coin</p>
+      <h1 class="title" aria-label="DeadMan Rolln">
+        <span class="title__a" data-text="DEADMAN">DEADMAN</span>
+        <span class="title__b">Rolln</span>
+      </h1>
+      <p class="hero__lead">
+        <span class="typed" id="typed" data-text="No hands. No keyboard. A father with ALS created this coin using nothing but his mind."></span><span class="caret"></span>
+      </p>
+
+      <div class="ca" id="ghostCa">
+        <span class="ca__label">CA</span>
+        <code class="ca__addr" id="caText">63hc4n3M1wjJCie9Ri1t78971Ky51uH3MBkr1dYBpump</code>
+        <button class="ca__copy" type="button" data-copy>Copy</button>
+      </div>
+
+      <div class="hero__cta">
+        <a class="btn" id="ghostBuy" href="https://pump.fun/coin/63hc4n3M1wjJCie9Ri1t78971Ky51uH3MBkr1dYBpump" target="_blank" rel="noopener">Buy on pump.fun</a>
+        <a class="btn btn--ghost" href="https://dexscreener.com/solana/63hc4n3M1wjJCie9Ri1t78971Ky51uH3MBkr1dYBpump" target="_blank" rel="noopener">Chart</a>
+        <a class="btn btn--ghost" href="https://x.com/DeadManRolln" target="_blank" rel="noopener">@DeadManRolln</a>
+      </div>
+    </div>
+
+    <div class="hero__logo" id="tilt">
+      <svg class="orbit" viewBox="0 0 600 600" aria-hidden="true">
+        <defs>
+          <linearGradient id="og" x1="0" x2="1" y1="0" y2="1">
+            <stop offset="0" stop-color="#ff2bd6"/><stop offset="1" stop-color="#1ef2ff"/>
+          </linearGradient>
+        </defs>
+        <g class="orbit__a"><circle cx="300" cy="300" r="290" fill="none" stroke="url(#og)" stroke-width="1.2" stroke-dasharray="2 10"/></g>
+        <g class="orbit__b"><circle cx="300" cy="300" r="272" fill="none" stroke="url(#og)" stroke-width="2" stroke-dasharray="120 40 8 40"/></g>
+        <g class="orbit__threads" id="threads"></g>
+      </svg>
+      <img class="hero__logoimg" src="assets/logo.webp" alt="DeadManRolln logo" width="900" height="900">
+    </div>
+  </div>
+
+  <!-- the thought-controlled cursor -->
+  <div class="ghost" id="ghost" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="26" height="26"><path d="M4 2l15 9.5-6.6 1.3L16 20l-3 1.4-3.4-7.3L4 18z" fill="#1ef2ff" stroke="#05030d" stroke-width="1.2" stroke-linejoin="round"/></svg>
+    <span>moved by thought</span>
+  </div>
+
+  <a class="scrollcue" href="#signal" aria-label="Scroll to the story"><span>FOLLOW THE SIGNAL</span><i></i></a>
+</section>
+
+<!-- ============ MARQUEE ============ -->
+<div class="marquee" aria-hidden="true">
+  <div class="marquee__track">
+    <span>MIND OVER MATTER</span><b>✦</b><span>$DMR</span><b>✦</b><span>NO HANDS</span><b>✦</b><span>BUILT BY THOUGHT</span><b>✦</b><span>FOR THE FAMILY</span><b>✦</b><span>ROLLN ON SOLANA</span><b>✦</b>
+    <span>MIND OVER MATTER</span><b>✦</b><span>$DMR</span><b>✦</b><span>NO HANDS</span><b>✦</b><span>BUILT BY THOUGHT</span><b>✦</b><span>FOR THE FAMILY</span><b>✦</b><span>ROLLN ON SOLANA</span><b>✦</b>
+  </div>
+</div>
+
+<!-- ============ 01 SIGNAL ============ -->
+<section class="sec signal" id="signal">
+  <div class="wrap">
+    <header class="sec__head reveal">
+      <span class="sec__no">01 // SIGNAL</span>
+      <h2>The man behind<br>the <em>signal</em></h2>
+    </header>
+
+    <div class="signal__grid">
+      <figure class="frame reveal">
+        <img src="assets/roll.webp" alt="Silhouette of a man in a power wheelchair, a beam of light rising from his head into a neural network sky" loading="lazy">
+        <figcaption><span>REC ●</span><span>SUBJECT: Z. McMANUS — TEXAS, USA</span></figcaption>
+        <i class="frame__c frame__c--tl"></i><i class="frame__c frame__c--tr"></i><i class="frame__c frame__c--bl"></i><i class="frame__c frame__c--br"></i>
+      </figure>
+
+      <div class="signal__text reveal">
+        <p class="big">Zach McManus is a Texan living with <strong>ALS</strong> — and Neuralink’s <strong>22nd recipient</strong>.</p>
+        <p>The disease has progressively taken his mobility and the use of his hands. On <strong>March 6, 2026</strong>, at the Barrow Neurological Institute in Phoenix, he received his implant as part of the PRIME study.</p>
+        <p>What ALS shut off, a coin-sized device and a thousand hair-thin threads switched back on: his access to the digital world.</p>
+        <a class="link" href="https://x.com/DeadManRolln" target="_blank" rel="noopener">Follow Zach on X — @DeadManRolln →</a>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat reveal"><b data-count="22" data-prefix="#">#0</b><span>Neuralink recipient</span></div>
+      <div class="stat reveal"><b>03.06.26</b><span>Implant day — Phoenix, AZ</span></div>
+      <div class="stat reveal"><b>12.15.26</b><span>$DMR launched on pump.fun</span></div>
+      <div class="stat reveal"><b data-count="0" data-from="10">10</b><span>Hands used to create it</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 02 DECODE ============ -->
+<section class="sec decode" id="decode">
+  <div class="decode__bg"><img src="assets/mind.webp" alt="" loading="lazy"></div>
+  <div class="wrap">
+    <header class="sec__head reveal">
+      <span class="sec__no">02 // DECODE</span>
+      <h2>Thought in.<br><em>Action</em> out.</h2>
+      <p class="sec__sub">Neurons fire. The implant listens. Intent becomes a click. This is what Zach controls purely with his mind.</p>
+    </header>
+
+    <div class="raster reveal">
+      <div class="raster__bar"><span>LIVE NEURAL RASTER — SIMULATED</span><span id="intent">INTENT: <b>MOVE CURSOR</b></span></div>
+      <canvas id="raster" aria-hidden="true"></canvas>
+    </div>
+
+    <div class="cards">
+      <article class="card reveal">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="14" y="5" width="20" height="38" rx="4"/><path d="M21 37h6"/></svg>
+        <h3>His phone</h3>
+        <p>Messages, posts, calls — navigated without a single touch.</p>
+        <span class="card__tag">OUTPUT 01</span>
+      </article>
+      <article class="card reveal">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="9" width="32" height="22" rx="2"/><path d="M3 38h42M19 34h10"/></svg>
+        <h3>His computer</h3>
+        <p>A cursor that goes wherever he thinks it should go.</p>
+        <span class="card__tag">OUTPUT 02</span>
+      </article>
+      <article class="card reveal">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="17"/><circle cx="24" cy="24" r="5"/><path d="M24 7v6"/></svg>
+        <h3>A robot vacuum</h3>
+        <p>Yes, really. Even the chores run on brain signals now.</p>
+        <span class="card__tag">OUTPUT 03</span>
+      </article>
+      <article class="card card--hot reveal">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="18"/><path d="M17 19h11a3 3 0 010 6h-8a3 3 0 000 6h11M24 14v5M24 31v4"/></svg>
+        <h3>A memecoin</h3>
+        <p>Zach says he created his pump.fun account and the $DMR token using only his mind.</p>
+        <span class="card__tag">OUTPUT 04 — $DMR</span>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ STATEMENT ============ -->
+<section class="statement" id="statement">
+  <div class="statement__img"><img src="assets/hands.webp" alt="" loading="lazy"></div>
+  <div class="wrap">
+    <p class="statement__text" id="words">ALS may have taken his hands. It has not taken his ability to create, to dream, or to provide for the people he loves most.</p>
+    <span class="statement__sig">— the reason $DMR exists</span>
+  </div>
+</section>
+
+<!-- ============ 03 WHY ============ -->
+<section class="why" id="why">
+  <div class="why__img" id="whyImg"><img src="assets/family.webp" alt="A man in a power wheelchair with his wife and two children, watching a sunrise" loading="lazy"></div>
+  <div class="why__shade"></div>
+  <div class="wrap why__wrap">
+    <header class="sec__head reveal">
+      <span class="sec__no">03 // WHY</span>
+      <h2>More than<br>a <em>meme</em></h2>
+    </header>
+    <div class="why__cols">
+      <p class="big reveal">Zach knows ALS is terminal. He isn’t building this for himself.</p>
+      <div class="reveal">
+        <p>$DMR exists to build financial security for his <strong>wife and children</strong> for the time when he is no longer here — so they can thrive, keep their dignity, and never have to struggle just to get by.</p>
+        <p>It is a final, meaningful act of care. A father and husband making sure the people he loves are safe, long after the signal goes quiet.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TIMELINE ============ -->
+<section class="sec timeline" id="timeline">
+  <div class="wrap">
+    <header class="sec__head reveal">
+      <span class="sec__no">04 // TRANSMISSION LOG</span>
+      <h2>From implant<br>to <em>ignition</em></h2>
+    </header>
+    <ol class="tl">
+      <li class="reveal"><time>MAR 06 · 2026</time><h3>Link established</h3><p>Zach receives his Neuralink implant at the Barrow Neurological Institute, Phoenix — recipient number 22 in the PRIME study.</p></li>
+      <li class="reveal"><time>2026</time><h3>The digital world reopens</h3><p>Phone, computer, even a robot vacuum: all controlled purely with his thoughts.</p></li>
+      <li class="reveal"><time>DEC 15 · 2026</time><h3>$DMR is thought into existence</h3><p>A pump.fun account and a token, launched hands-free. Description: “First Neuralink powered coin.”</p></li>
+      <li class="reveal"><time>MINUTES LATER</time><h3>Graduated</h3><p>The community hears the story and answers. The token graduates in minutes with significant volume.</p></li>
+      <li class="reveal"><time>NOW</time><h3>Rolln</h3><p>Zach has thanked the crypto community publicly, more than once, for putting his family in the best financial position they’ve been in for a very long time.</p></li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============ TOKEN ============ -->
+<section class="sec token" id="token">
+  <div class="wrap token__grid">
+    <div class="token__chip reveal">
+      <img src="assets/chip.webp" alt="A coin-sized brain-computer implant with glowing electrode threads" loading="lazy">
+      <div class="token__pulse"></div>
+    </div>
+    <div>
+      <header class="sec__head reveal">
+        <span class="sec__no">05 // TOKEN</span>
+        <h2>The <em>$DMR</em><br>readout</h2>
+      </header>
+      <dl class="specs reveal">
+        <div><dt>Ticker</dt><dd>$DMR</dd></div>
+        <div><dt>Name</dt><dd>DeadManRolln</dd></div>
+        <div><dt>Chain</dt><dd>Solana</dd></div>
+        <div><dt>Launchpad</dt><dd>pump.fun</dd></div>
+        <div><dt>Launched</dt><dd>Dec 15, 2026</dd></div>
+        <div><dt>Created with</dt><dd>A brain</dd></div>
+      </dl>
+      <div class="ca ca--wide reveal">
+        <span class="ca__label">CONTRACT</span>
+        <code class="ca__addr">63hc4n3M1wjJCie9Ri1t78971Ky51uH3MBkr1dYBpump</code>
+        <button class="ca__copy" type="button" data-copy>Copy</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ BUY ============ -->
+<section class="sec buy" id="buy">
+  <div class="wrap">
+    <header class="sec__head reveal">
+      <span class="sec__no">06 // CONNECT</span>
+      <h2>How to <em>buy</em></h2>
+      <p class="sec__sub">Zach did it with his mind. You get to use your thumbs.</p>
+    </header>
+    <div class="steps">
+      <div class="step reveal"><b>01</b><h3>Get a wallet</h3><p>Install Phantom or any Solana wallet on your phone or browser.</p></div>
+      <div class="step reveal"><b>02</b><h3>Load some SOL</h3><p>Buy SOL on an exchange and send it to your wallet address.</p></div>
+      <div class="step reveal"><b>03</b><h3>Paste the CA</h3><p>Open pump.fun or Jupiter and paste the $DMR contract address. Always double-check it.</p></div>
+      <div class="step reveal"><b>04</b><h3>Swap &amp; roll</h3><p>Swap SOL for $DMR, confirm in your wallet, and you’re rolln with the community.</p></div>
+    </div>
+    <div class="buy__cta reveal">
+      <a class="btn" href="https://pump.fun/coin/63hc4n3M1wjJCie9Ri1t78971Ky51uH3MBkr1dYBpump" target="_blank" rel="noopener">pump.fun</a>
+      <a class="btn btn--ghost" href="https://jup.ag/swap/SOL-63hc4n3M1wjJCie9Ri1t78971Ky51uH3MBkr1dYBpump" target="_blank" rel="noopener">Jupiter</a>
+      <a class="btn btn--ghost" href="https://dexscreener.com/solana/63hc4n3M1wjJCie9Ri1t78971Ky51uH3MBkr1dYBpump" target="_blank" rel="noopener">DexScreener</a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="footer">
+  <div class="footer__big" aria-hidden="true">KEEP ROLLN</div>
+  <div class="wrap footer__row">
+    <div class="footer__brand">
+      <img src="assets/logo-512.png" alt="" width="72" height="72" loading="lazy">
+      <div><b>$DMR — DeadManRolln</b><span>Mind over matter. Family over everything.</span></div>
+    </div>
+    <div class="footer__links">
+      <a href="https://x.com/DeadManRolln" target="_blank" rel="noopener">X / Twitter</a>
+      <a href="https://pump.fun/coin/63hc4n3M1wjJCie9Ri1t78971Ky51uH3MBkr1dYBpump" target="_blank" rel="noopener">pump.fun</a>
+      <a href="https://dexscreener.com/solana/63hc4n3M1wjJCie9Ri1t78971Ky51uH3MBkr1dYBpump" target="_blank" rel="noopener">DexScreener</a>
+    </div>
+  </div>
+  <p class="wrap footer__legal">$DMR is a memecoin with no intrinsic value or expectation of financial return. Nothing on this page is financial advice — crypto is volatile, only use what you can afford to lose. This is a community site and is not affiliated with, or endorsed by, Neuralink Corp. Artwork on this page is illustrative.</p>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite">Contract address copied</div>
+
+<script src="main.js" defer></script>
+</body>
+</html>
