@@ -233,7 +233,8 @@ const DEF_BINDS = { fire: ['Mouse0', 'Pad7'], aim: ['Mouse2', 'Pad6'], fwd: ['Ke
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } } };
 const BIND = {}; { const saved = store.get('dmr.binds') || {}; for (const [k] of ACTIONS) BIND[k] = Array.isArray(saved[k]) ? saved[k].filter((c) => typeof c === 'string') : DEF_BINDS[k].slice(); }
 let SENS = clamp(+store.get('dmr.sens') || 1, 0.3, 2.5), capture = null, swallowClick = false;
-const latch = { f: 0, boost: false, t: 0, fresh: false };
+const latch = { f: 0, boost: false, fire: false };
+let HOLDFIRE = !!store.get('dmr.holdfire'); /* one click starts firing, the next one stops */
 /* Neuralink mode: the right click (whatever is bound to Aim) rolls the chair instead of zooming */
 const isLink = () => G.mode === 'link', rollCode = (code) => bound('fwd', code) || bound('aim', code);
 const actLabel = (k, label) => isLink() && k === 'aim' ? 'Roll forward / stop' : label;
@@ -256,18 +257,16 @@ function press(code) {
   if (G.state === 'intro' && (bound('jump', code) || code === 'Enter')) doDrop();
   if (inMatch()) {
     if (bound('surge', code)) doSurge(); if (bound('rocket', code)) doRocket();
+    if (HOLDFIRE && G.state === 'play' && bound('fire', code)) latch.fire = !latch.fire;
     if (G.mode === 'link') { /* one tap starts rolling, the next one stops: no key has to be held */
-      if (rollCode(code)) { latch.fresh = latch.f !== 1; latch.f = latch.fresh ? 1 : 0; latch.t = performance.now(); }
+      if (rollCode(code)) latch.f = latch.f === 1 ? 0 : 1; /* a click latches: how long it is held does not matter */
       if (bound('back', code)) latch.f = latch.f === 1 ? 0 : latch.f === -1 ? 0 : -1;
       if (bound('boost', code)) latch.boost = !latch.boost;
     }
   }
   if (bound('pause', code)) { if (G.state === 'paused') resume(); else if (inMatch()) pause(); }
 }
-function release(code) {
-  keys[code] = false; /* a click toggles rolling; holding the button rolls only while it is held */
-  if (isLink() && latch.fresh && latch.f === 1 && rollCode(code) && performance.now() - latch.t > 380) latch.f = 0;
-}
+function release(code) { keys[code] = false; }
 const pad = { lx: 0, ly: 0, prev: [] };
 function pollPad(dt) {
   const gp = navigator.getGamepads ? Array.from(navigator.getGamepads()).find((p) => p && p.connected) : null;
@@ -506,7 +505,7 @@ function updatePlayer(dt) {
   /* fire */
   P.fireCd -= dt; P.rocketCd -= dt;
   G.lock = mind ? findLock() : null;
-  const want = mind ? (!!G.lock || (fireHeld && !rest)) : down('fire');
+  const want = mind ? (!!G.lock || (fireHeld && !rest)) : HOLDFIRE ? latch.fire : down('fire');
   if (want && P.fireCd <= 0) { P.fireCd = mind ? 0.17 : 0.13; fireBlaster(G.lock); }
   if (boost && Math.random() < 0.7) { v1.set(-sy, 0.1, -cy); v2.copy(P.pos).addScaledVector(v1, 1.6).setY(P.pos.y + 0.8); fx.jet(v2, v1, Math.random() < 0.5 ? 0xffa53a : 0xff2bd6, 2, 9, 0.35); }
 }
@@ -524,7 +523,7 @@ function updateDrop(dt) {
     for (const r of rings) scene.remove(r.mesh); rings = [];
     fx.wave(P.pos, 0xffffff, 9, 0.5); fx.burst(P.pos, 0xd8d2c0, 50, 10, 0.7, 8); SFX.land(); G.shake = 0.6;
     banner('ROLL OUT', `${bots.filter((b) => b.alive).length} RIVALS · LAST ONE ROLLING WINS`);
-    prompt(G.mode === 'mind' ? 'DRAG LEFT / RIGHT = TURN · UP = ROLL · BOTTOM = REST<small>point at a rival to fire · tap the buttons to boost, launch, surge</small>' : G.mode === 'link' ? 'RIGHT CLICK TO ROLL FORWARD · RIGHT CLICK AGAIN TO STOP<small>cursor aims and steers · left click fires</small>' : '');
+    prompt(G.mode === 'mind' ? 'DRAG LEFT / RIGHT = TURN · UP = ROLL · BOTTOM = REST<small>point at a rival to fire · tap the buttons to boost, launch, surge</small>' : G.mode === 'link' ? 'RIGHT CLICK TO ROLL FORWARD · RIGHT CLICK AGAIN TO STOP<small>cursor aims and steers · left click fires' + (HOLDFIRE ? ' · click again to cease fire' : '') + '</small>' : '');
   }
 }
 
@@ -719,9 +718,9 @@ function setMode(m) { G.mode = m; renderBinds(); for (const b of document.queryS
 const MODE_NOTE = { link: 'Neuralink mode: right click rolls forward, right click again stops. The cursor steers, left click fires.', kb: 'Hold the keys to move. Everything can be remapped under Controls.' };
 function start() {
   audioInit(); ui.menu.hidden = true; ui.end.hidden = true; ui.pause.hidden = true; ui.hud.hidden = false; document.body.classList.add('playing');
-  setMode(G.mode); latch.f = 0; latch.boost = false; capture = null; newMatch(); if (G.mode !== 'mind' && !isTouch) grabPointer();
+  setMode(G.mode); latch.f = 0; latch.boost = false; latch.fire = false; capture = null; newMatch(); if (G.mode !== 'mind' && !isTouch) grabPointer();
 }
-function pause() { if (!inMatch()) return; G.prev = G.state; G.state = 'paused'; ui.pause.hidden = false; fireHeld = false; if (document.pointerLockElement) document.exitPointerLock(); document.body.classList.remove('playing'); }
+function pause() { if (!inMatch()) return; G.prev = G.state; G.state = 'paused'; ui.pause.hidden = false; fireHeld = false; latch.fire = false; if (document.pointerLockElement) document.exitPointerLock(); document.body.classList.remove('playing'); }
 function resume() { if (G.state !== 'paused') return; G.state = G.prev; ui.pause.hidden = true; document.body.classList.add('playing'); wasLocked = false; if (G.mode !== 'mind' && !isTouch) grabPointer(); }
 function endScreen(won, place) {
   G.state = 'over'; G.won = won; G.lock = null; prompt(''); wasLocked = false; if (document.pointerLockElement) document.exitPointerLock(); document.body.classList.remove('playing');
@@ -743,7 +742,8 @@ setDiff(store.get('dmr.diff') || 'normal');
   const list = document.getElementById('bindList'), sens = document.getElementById('sens');
   if (isTouch) { document.querySelector('.modes').hidden = true; document.getElementById('binds').hidden = true; }
   list.addEventListener('click', (e) => { const bt = e.target.closest('.bind'); if (!bt) return; capture = capture === bt.dataset.a ? null : bt.dataset.a; renderBinds(); });
-  document.getElementById('bindReset').addEventListener('click', () => { for (const [k] of ACTIONS) BIND[k] = DEF_BINDS[k].slice(); capture = null; SENS = 1; sens.value = 1; store.set('dmr.binds', BIND); store.set('dmr.sens', 1); renderBinds(); });
+  document.getElementById('bindReset').addEventListener('click', () => { for (const [k] of ACTIONS) BIND[k] = DEF_BINDS[k].slice(); capture = null; SENS = 1; sens.value = 1; HOLDFIRE = false; latch.fire = false; document.getElementById('holdFire').checked = false; store.set('dmr.holdfire', false); store.set('dmr.binds', BIND); store.set('dmr.sens', 1); renderBinds(); });
+  const hf = document.getElementById('holdFire'); hf.checked = HOLDFIRE; hf.addEventListener('change', () => { HOLDFIRE = hf.checked; latch.fire = false; store.set('dmr.holdfire', HOLDFIRE); });
   sens.value = SENS; sens.addEventListener('input', () => { SENS = +sens.value; store.set('dmr.sens', SENS); });
   if (!isTouch) { const m = store.get('dmr.mode'); if (m === 'link' || m === 'kb') G.mode = m; }
   renderBinds();

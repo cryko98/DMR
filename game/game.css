@@ -49,6 +49,9 @@ a { color: inherit; text-decoration: none; }
 .bind.is-wait { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(255,210,58,.18); } .bind.is-wait b { color: var(--gold); }
 .binds__row { display: flex; align-items: center; gap: 12px; padding: 0 16px 14px; font-size: 12.5px; color: #cfc9ea; }
 .binds__row input { flex: 1; accent-color: var(--cy); min-width: 80px; }
+.binds__check { cursor: pointer; line-height: 1.4; }
+.binds__check input { flex: none; min-width: 0; width: 18px; height: 18px; }
+.binds__check b { color: #fff; }
 .binds__reset { padding: 7px 14px; border-radius: 9px; border: 1px solid #ffffff33; font: 600 11px var(--mono); color: #e6e2f8; }
 .go { display: inline-block; font: 900 20px var(--disp); letter-spacing: .04em; color: #0a0612; background: var(--gold); padding: 17px 46px; border-radius: 14px; box-shadow: 0 6px 0 #a6257c, 0 0 40px rgba(255,210,58,.35); transition: transform .12s, box-shadow .12s; }
 .go:hover { transform: translateY(-2px); box-shadow: 0 8px 0 #a6257c, 0 0 54px rgba(255,210,58,.5); }
