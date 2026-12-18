@@ -114,7 +114,7 @@ const mus = { buf: {}, main: null, duel: null, gM: null, gD: null, lp: null, due
 let musicOn = store0('dmr.music') !== false;
 function store0(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
 function musicInit() {
-  mus.lp = AC.createBiquadFilter(); mus.lp.type = 'lowpass'; mus.lp.frequency.value = 700; mus.lp.connect(master);
+  mus.lp = AC.createBiquadFilter(); mus.lp.type = 'lowpass'; mus.lp.frequency.value = 700; mus.out = AC.createGain(); mus.out.gain.value = 0.95; mus.lp.connect(mus.out); mus.out.connect(AC.destination); /* its own output: not halved by the effects master */
   mus.gM = AC.createGain(); mus.gM.gain.value = 0; mus.gM.connect(mus.lp); mus.gD = AC.createGain(); mus.gD.gain.value = 0; mus.gD.connect(mus.lp);
   for (const n of ['music', 'duel']) fetch(new URL('./assets/sfx/' + n + '.ogg', import.meta.url)).then((r) => r.arrayBuffer()).then((b) => AC.decodeAudioData(b)).then((buf) => { mus.buf[n] = buf; if (n === 'music') { mus.main = AC.createBufferSource(); mus.main.buffer = buf; mus.main.loop = true; mus.main.connect(mus.gM); mus.main.start(); } }).catch(() => {});
 }
@@ -127,16 +127,19 @@ function updateMusic() {
   if (!AC || !mus.gM) return; const t = AC.currentTime, st = G.state, live = st === 'play' || st === 'drop' || st === 'intro';
   const duel = mus.duelOn && !!mus.duel && (st === 'play' || st === 'paused');
   let vol = 0, cut = 700;
-  if (soundOn && musicOn && st !== 'menu') {
+  if (soundOn && musicOn) {
     const ph = Math.min(G.zone.phase, 5) / 5;
-    if (st === 'intro') { vol = 0.6; cut = 900; } else if (st === 'drop') { vol = 0.65; cut = 2600; }
+    if (st === 'menu') { vol = 0.5; cut = 5000; } else if (st === 'intro') { vol = 0.6; cut = 900; } else if (st === 'drop') { vol = 0.65; cut = 2600; }
     else if (st === 'play') { vol = 0.6 + ph * 0.2; cut = 7000 + ph * 11000; }
     else if (st === 'paused') { vol = 0.3; cut = 600; } else { vol = G.won ? 0.8 : 0.35; cut = G.won ? 16000 : 1100; }
   }
   mus.gM.gain.setTargetAtTime(duel ? 0 : vol, t, live ? 0.6 : 0.3); mus.gD.gain.setTargetAtTime(duel ? (st === 'paused' ? 0.3 : 0.85) : 0, t, 0.5);
   mus.lp.frequency.setTargetAtTime(duel && st === 'play' ? 18000 : cut, t, 0.5);
 }
-function toggleMusic() { musicOn = !musicOn; store.set('dmr.music', musicOn); $('#btnMusic').textContent = `Music: ${musicOn ? 'on' : 'off'}`; }
+function musicLabel() { const t = `Music: ${musicOn ? 'on' : 'off'}`; $('#btnMusic').textContent = t; $('#btnMusicMenu').textContent = '♪ ' + t; }
+function toggleMusic() { audioInit(); musicOn = !musicOn; store.set('dmr.music', musicOn); musicLabel(); }
+/* the browser only allows sound after a click or key press: start the music on the first one, already on the menu */
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => audioInit(), { capture: true });
 /* soft victory swell instead of a beepy arpeggio */
 function chord(freqs, dur, vol) { if (!AC || !soundOn) return; const t = AC.currentTime; freqs.forEach((f, i) => { for (const [type, mul, v] of [['sine', 1, 1], ['triangle', 2, 0.25]]) { const o = AC.createOscillator(), gn = AC.createGain(); o.type = type; o.frequency.value = f * mul; gn.gain.setValueAtTime(0.0001, t + i * 0.09); gn.gain.exponentialRampToValueAtTime(vol * v, t + i * 0.09 + 0.08); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(gn); gn.connect(shotBus || master); o.start(t + i * 0.09); o.stop(t + dur + 0.05); } }); }
 const SFX = {
@@ -913,7 +916,7 @@ setDiff(store.get('dmr.diff') || 'normal');
   renderBinds();
 }
 ui.play.addEventListener('click', start); $('#btnAgain').addEventListener('click', start); $('#btnResume').addEventListener('click', resume);
-$('#btnRestart').addEventListener('click', start); $('#btnSound').addEventListener('click', toggleSound); $('#btnMusic').addEventListener('click', toggleMusic); $('#btnMusic').textContent = `Music: ${musicOn ? 'on' : 'off'}`;
+$('#btnRestart').addEventListener('click', start); $('#btnSound').addEventListener('click', toggleSound); $('#btnMusic').addEventListener('click', toggleMusic); $('#btnMusicMenu').addEventListener('click', toggleMusic); musicLabel();
 setMode(G.mode); if (isTouch) ui.note.textContent = 'Touch: drag your finger to steer, the chair fires by itself.';
 
 /* ---------- main loop ---------- */
@@ -927,12 +930,13 @@ function frame(now) {
   tick(dt);
 }
 function tick(dt) {
+  updateMusic();
   if (G.state !== 'paused') {
     G.t += dt; world.update(G.t, dt); updateShip(dt);
     if (inMatch()) { G.time += dt; updateZone(dt); }
     if (G.state === 'drop') updateDrop(dt); else if (G.state === 'play') updatePlayer(dt);
     if (G.state !== 'menu') { updateBots(dt); updatePickups(dt); }
-    pollPad(dt); updateAmbient(dt); updateMusic(); updateThink(dt); if (world.cull) world.cull(camera.position); if (G.state === 'play') { updateDwell(dt); updateDuel(dt); if (G.tip > 0) { G.tip -= dt; if (G.tip <= 0) prompt(''); } }
+    pollPad(dt); updateAmbient(dt); updateThink(dt); if (world.cull) world.cull(camera.position); if (G.state === 'play') { updateDwell(dt); updateDuel(dt); if (G.tip > 0) { G.tip -= dt; if (G.tip <= 0) prompt(''); } }
     if (G.state === 'over' && G.won) { confT -= dt; if (confT <= 0) { confT = 0.12; v1.set(P.pos.x + rand(-7, 7), P.pos.y + rand(5, 9), P.pos.z + rand(-7, 7)); fx.burst(v1, [0xffd23a, 0xff2bd6, 0x1ef2ff, 0xffffff][Math.floor(Math.random() * 4)], 14, 5, 1.6, 6, 0); } }
     updateHero(dt); updateCamera(dt); fx.update(dt);
     if (G.state !== 'menu') { updateHUD(); updateReticle(); }

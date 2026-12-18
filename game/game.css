@@ -151,6 +151,7 @@ a { color: inherit; text-decoration: none; }
 .paste p i { font-style: normal; margin: 0 5px; color: #cfc9ea; }
 .paste kbd { display: inline-block; font: 700 16px var(--mono); color: #12062e; background: #fff; border-radius: 7px; padding: 3px 11px; box-shadow: 0 3px 0 #a59fc6; }
 .paste .go { display: inline-block; text-decoration: none; font-size: 15px; padding: 13px 24px; }
+.alt--music { margin-top: 12px; color: var(--cy); border-color: #1ef2ff55; }
 .alt--x { border-color: var(--cy); color: #fff; }
 #ret.locked i { border-color: var(--gold); }
 #lock { position: absolute; left: 0; top: 0; width: 64px; height: 64px; margin: -32px 0 0 -32px; border: 2px solid var(--gold); border-radius: 10px; clip-path: polygon(0 0, 30% 0, 30% 8%, 70% 8%, 70% 0, 100% 0, 100% 30%, 92% 30%, 92% 70%, 100% 70%, 100% 100%, 70% 100%, 70% 92%, 30% 92%, 30% 100%, 0 100%, 0 70%, 8% 70%, 8% 30%, 0 30%); animation: lock .5s linear infinite; }
