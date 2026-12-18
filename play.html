@@ -76,6 +76,12 @@
       <div class="binds__list" id="bindList"></div>
       <div class="binds__row"><label for="sens">Aim sensitivity</label><input type="range" id="sens" min="0.3" max="2.5" step="0.05" value="1"><button type="button" class="binds__reset" id="bindReset">Reset</button></div>
     </details>
+    <div class="diffs" role="radiogroup" aria-label="Difficulty">
+      <span class="diffs__label">DIFFICULTY</span>
+      <button class="diff" data-diff="easy" role="radio"><b>ROOKIE</b><small>slow, wild shots · you heal more</small></button>
+      <button class="diff" data-diff="normal" role="radio"><b>ROLLER</b><small>the standard fight</small></button>
+      <button class="diff" data-diff="hard" role="radio"><b>LEGEND</b><small>fast, accurate, hits hard</small></button>
+    </div>
     <button class="go" id="btnPlay">DROP IN</button>
     <p class="fine" id="loadNote">Loading the island…</p>
   </div>

@@ -414,7 +414,7 @@ function fireBlaster(lockBot) {
   if (hit) { fx.burst(end, hit.def.color, 7, 6, 0.3, 6); hitMark(); hurtBot(hit, G.mode === 'mind' ? 13 : 15, P); } else fx.burst(end, 0xffffff, 3, 4, 0.22, 6);
 }
 function assistBot(r, maxT) {
-  let best = null, ba = G.mode === 'kb' ? 0.02 : 0.034;
+  let best = null, ba = (G.mode === 'kb' ? 0.02 : 0.034) * DF.assist;
   for (const b of bots) { if (!b.alive || !b.mesh.visible) continue; chest(b, v4); v4.sub(r.origin); const t = v4.dot(r.direction); if (t < 5 || t > Math.min(maxT, 140)) continue; const off = Math.sqrt(Math.max(0, v4.lengthSq() - t * t)) / t; if (off < ba) { ba = off; best = b; } }
   return best;
 }
@@ -476,7 +476,7 @@ function updatePlayer(dt) {
   }
   P.boostT = Math.max(0, P.boostT - dt);
   /* catch your breath: health creeps back to half after a few quiet seconds */
-  P.hurtT = (P.hurtT || 0) + dt; if (P.hurtT > 6 && P.hp < 50) P.hp = Math.min(50, P.hp + dt * 5);
+  P.hurtT = (P.hurtT || 0) + dt; if (P.hurtT > DF.regenWait && P.hp < DF.regen) P.hp = Math.min(DF.regen, P.hp + dt * 5);
   /* a wheelchair cannot slide sideways: A/D turn the chair, it only drives along its own heading */
   if (s) P.yaw -= s * (f < 0 ? -1 : 1) * (2.3 - Math.min(1, P.vel.length() / 24) * 0.7) * dt;
   const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw);
@@ -532,14 +532,14 @@ function updateBots(dt) {
     const dz = Math.hypot(b.pos.x - z.x, b.pos.z - z.z), out = dz > z.r - 8;
     b.think -= dt;
     if (b.think <= 0) {
-      b.think = 0.45 + Math.random() * 0.2; let best = null, bd = 42;
+      b.think = 0.45 + Math.random() * 0.2; let best = null, bd = DF.sight;
       if (fight) {
         /* they only notice what is roughly in front of them, unless it is very close or they were just shot */
         const fxv = Math.sin(b.yaw), fzv = Math.cos(b.yaw), sees = (o, d) => d < 13 || b.barT > 0 || ((o.pos.x - b.pos.x) * fxv + (o.pos.z - b.pos.z) * fzv) / (d || 1) > -0.15;
         if (P.alive) { const d = b.pos.distanceTo(P.pos); if (d * 0.9 < bd && sees(P, d) && los(b, P)) { bd = d * 0.9; best = P; } }
         for (const o of bots) { if (o === b || !o.alive) continue; const d = b.pos.distanceTo(o.pos); if (d < bd && sees(o, d) && los(b, o)) { bd = d; best = o; } }
       }
-      if (best && best !== b.lastEnemy) { b.fireCd = Math.max(b.fireCd, rand(0.5, 1.2)); b.burst = 0; if (b.mode !== 'cover') { b.mode = 'stand'; b.modeT = rand(1.2, 2.8); } }   // reaction time
+      if (best && best !== b.lastEnemy) { b.fireCd = Math.max(b.fireCd, rand(0.5, 1.2) * DF.react); b.burst = 0; if (b.mode !== 'cover') { b.mode = 'stand'; b.modeT = rand(1.2, 2.8); } }   // reaction time
       b.lastEnemy = best; b.enemy = best;
     }
     if (b.enemy && !b.enemy.alive) b.enemy = null;
@@ -579,14 +579,14 @@ function updateBots(dt) {
     b.fireCd -= dt;
     if (fight && b.enemy && b.fireCd <= 0 && !(b.mode === 'cover' && b.modeT > 0)) {
       /* short bursts with a pause between them, not a constant stream */
-      const e = b.enemy, d = b.pos.distanceTo(e.pos); if (!(b.burst > 0)) b.burst = 2 + Math.floor(Math.random() * 3); b.burst--; b.fireCd = b.burst > 0 ? rand(0.2, 0.32) : rand(1.4, 2.8);
+      const e = b.enemy, d = b.pos.distanceTo(e.pos); if (!(b.burst > 0)) b.burst = 2 + Math.floor(Math.random() * 3); b.burst--; b.fireCd = b.burst > 0 ? rand(0.2, 0.32) : rand(1.4, 2.8) * DF.pause;
       if (d < 56) {
-        let ch = clamp(0.6 - d / 90, 0.1, 0.5) * b.acc; if (e.isPlayer) { ch *= 0.72; if (P.vel.lengthSq() > 250) ch *= 0.6; if (!P.grounded) ch *= 0.7; }
+        let ch = clamp(0.6 - d / 90, 0.1, 0.5) * b.acc; if (e.isPlayer) { ch *= 0.72 * DF.acc; if (P.vel.lengthSq() > 250) ch *= 0.6; if (!P.grounded) ch *= 0.7; }
         b.mesh.userData.shoot(); b.mesh.userData.muzzle.getWorldPosition(v1); chest(e, v2); const hit = Math.random() < ch * (crouch ? 1.15 : moving ? 0.7 : 1);
         if (!hit) v2.add(v3.set(rand(-2.6, 2.6), rand(-0.6, 2.8), rand(-2.6, 2.6)));
         fx.tracer(v1, v2, b.def.color);
         const dp = b.pos.distanceTo(P.pos); if (dp < 80) SFX.botShot(1 - dp / 80);
-        if (hit) { if (e.isPlayer) hurtPlayer(8, b); else { fx.burst(v2, b.def.color, 4, 5, 0.25, 6); hurtBot(e, 3, b); } }
+        if (hit) { if (e.isPlayer) hurtPlayer(DF.dmg, b); else { fx.burst(v2, b.def.color, 4, 5, 0.25, 6); hurtBot(e, 3, b); } }
       }
     }
     if (dz > z.r) { b.hp -= PHASES[Math.min(z.phase, PHASES.length - 1)].dps * dt; if (b.hp <= 0) { killBot(b, null); continue; } }
@@ -701,6 +701,14 @@ function updateReticle() {
 
 /* ---------- flow ---------- */
 const ui = { menu: $('#menu'), pause: $('#pause'), end: $('#end'), hud: $('#hud'), play: $('#btnPlay'), note: $('#loadNote') };
+/* difficulty: how well rivals see, react and shoot, and how forgiving the game is to you */
+const DIFFS = {
+  easy:   { acc: 0.55, dmg: 5,  react: 1.7, pause: 1.5, sight: 32, regen: 80, regenWait: 4, assist: 1.6 },
+  normal: { acc: 1,    dmg: 8,  react: 1,   pause: 1,   sight: 42, regen: 50, regenWait: 6, assist: 1 },
+  hard:   { acc: 1.4,  dmg: 11, react: 0.5, pause: 0.6, sight: 54, regen: 25, regenWait: 9, assist: 0.6 },
+};
+let DF = DIFFS.normal;
+function setDiff(d) { if (!DIFFS[d]) d = 'normal'; G.diff = d; DF = DIFFS[d]; for (const b of document.querySelectorAll('.diff')) b.setAttribute('aria-checked', b.dataset.diff === d); }
 function setMode(m) { G.mode = m; for (const b of document.querySelectorAll('.mode')) b.setAttribute('aria-checked', b.dataset.mode === m); document.body.classList.toggle('mind', m === 'mind'); hud.mindbar.hidden = m !== 'mind'; hud.keys.innerHTML = m !== 'mind' ? keyHelp() : ''; if (ui.note && !isTouch && !playBtn.disabled) ui.note.textContent = MODE_NOTE[m] || ''; }
 const MODE_NOTE = { link: 'Neuralink mode: movement is one tap to start, one tap to stop, so no gesture has to be held.', kb: 'Hold the keys to move. Everything can be remapped under Controls.' };
 function start() {
@@ -723,6 +731,8 @@ function lose(from) {
 function toggleSound() { soundOn = !soundOn; $('#btnSound').textContent = `Sound: ${soundOn ? 'on' : 'off'}`; }
 if (isTouch) for (const sm of document.querySelectorAll('#mindbar small')) if (sm.textContent === 'hover') sm.textContent = 'tap';
 for (const b of document.querySelectorAll('.mode')) b.addEventListener('click', () => { setMode(b.dataset.mode); store.set('dmr.mode', b.dataset.mode); });
+for (const b of document.querySelectorAll('.diff')) b.addEventListener('click', () => { setDiff(b.dataset.diff); store.set('dmr.diff', b.dataset.diff); });
+setDiff(store.get('dmr.diff') || 'normal');
 { /* controls panel */
   const list = document.getElementById('bindList'), sens = document.getElementById('sens');
   if (isTouch) { document.querySelector('.modes').hidden = true; document.getElementById('binds').hidden = true; }
@@ -762,4 +772,4 @@ function tick(dt) {
 requestAnimationFrame(frame);
 
 /* test / debug hook (no gameplay effect) */
-window.__dmr = { press, release, latch, BIND, renderer, scene, camera, world, post: (v) => { if (v === false) { composerKeep = composer || composerKeep; composer = null; } else if (composerKeep) composer = composerKeep; }, G, P, get bots() { return bots; }, start, setMode, doDrop, doRocket, doSurge, win, lose: () => lose(null), tick, keys, fire: (v) => { fireHeld = v; }, get crates() { return crates; }, cursor: (x, y) => { mx = x; my = y; }, hurtBot, render: () => renderer.render(scene, camera) };
+window.__dmr = { press, release, latch, BIND, renderer, scene, camera, world, post: (v) => { if (v === false) { composerKeep = composer || composerKeep; composer = null; } else if (composerKeep) composer = composerKeep; }, G, P, get bots() { return bots; }, start, setMode, doDrop, doRocket, doSurge, win, lose: () => lose(null), tick, keys, fire: (v) => { fireHeld = v; }, get crates() { return crates; }, cursor: (x, y) => { mx = x; my = y; }, hurtBot, setDiff, render: () => renderer.render(scene, camera) };

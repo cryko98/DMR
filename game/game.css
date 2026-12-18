@@ -30,6 +30,16 @@ a { color: inherit; text-decoration: none; }
 .mode[aria-checked="true"] b { color: var(--cy); }
 .binds { margin: 0 0 20px; text-align: left; border: 1.5px solid #ffffff26; border-radius: 16px; background: rgba(10,7,24,.72); }
 .binds[hidden], .modes[hidden] { display: none; }
+.diffs { display: grid; grid-template-columns: auto 1fr 1fr 1fr; gap: 10px; align-items: stretch; margin: 16px 0 22px; text-align: left; }
+.diffs__label { align-self: center; font: 500 10.5px var(--mono); letter-spacing: .14em; color: #8f89b3; padding-right: 4px; }
+.diff { padding: 11px 14px; border-radius: 13px; border: 1.5px solid #ffffff26; background: rgba(10,7,24,.72); display: grid; gap: 4px; transition: border-color .15s, transform .15s, box-shadow .15s; }
+.diff b { font: 800 13px var(--disp); letter-spacing: .03em; }
+.diff small { font: 500 10px/1.4 var(--mono); color: #8f89b3; }
+.diff:hover { transform: translateY(-2px); border-color: #ffffff66; }
+.diff[aria-checked="true"] { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(255,207,74,.14), 0 0 26px rgba(255,207,74,.18) inset; }
+.diff[aria-checked="true"] b { color: var(--gold); }
+@media (max-width: 700px) { .diffs { grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 12px 0 16px; } .diffs__label { display: none; } .diff { padding: 9px 8px; } .diff small { display: none; } }
+@media (max-height: 520px) and (min-width: 701px) { .diffs { margin: 8px 0 10px; } .diff { padding: 7px 12px; } .diff small { display: none; } }
 .binds summary { cursor: pointer; padding: 13px 18px; font: 800 13px var(--disp); letter-spacing: .04em; }
 .binds summary i { font: 500 10.5px var(--mono); font-style: normal; color: #8f89b3; margin-left: 10px; letter-spacing: .02em; }
 .binds__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; padding: 2px 14px 12px; }
