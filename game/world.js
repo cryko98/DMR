@@ -224,9 +224,17 @@ export function buildWorld(scene, opts = {}) {
   });
   trackTex.wrapT = THREE.RepeatWrapping;
   const trackMat = new THREE.MeshLambertMaterial({ map: trackTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  for (const pts of PATHS) {
+  /* height of the drawn terrain mesh (flat triangles between grid points), which near slopes differs from the smooth height function */
+  const meshH = (x, z) => {
+    const cs = SIZE / SEG, fx = (x + SIZE / 2) / cs, fz = (z + SIZE / 2) / cs, ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz, X = ix * cs - SIZE / 2, Z = iz * cs - SIZE / 2;
+    const a = heightAt(X, Z), b = heightAt(X, Z + cs), c2 = heightAt(X + cs, Z + cs), d = heightAt(X + cs, Z);
+    return Math.max(u + v <= 1 ? a + (d - a) * u + (b - a) * v : c2 + (b - c2) * (1 - u) + (d - c2) * (1 - v), WATER_Y + 0.15);
+  };
+  for (const coarse of PATHS) {
+    /* resample finely so the ribbon follows every terrain facet instead of cutting under it */
+    const pts = []; for (let i = 0; i < coarse.length - 1; i++) { const a = coarse[i], b = coarse[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 1.1)); for (let k = 0; k < n; k++) pts.push({ x: a.x + (b.x - a.x) * k / n, z: a.z + (b.z - a.z) * k / n }); } pts.push(coarse[coarse.length - 1]);
     const ACROSS = [-3.2, -1.6, 0, 1.6, 3.2], pos = [], uv = [], idx = [];
-    pts.forEach((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, dl = Math.hypot(dx, dz) || 1, nx = -dz / dl, nz = dx / dl; ACROSS.forEach((o, k) => { const x = p.x + nx * o, z = p.z + nz * o; pos.push(x, groundAt(x, z) + 0.22, z); uv.push(k / 4, i * 0.42); }); });
+    pts.forEach((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, dl = Math.hypot(dx, dz) || 1, nx = -dz / dl, nz = dx / dl; ACROSS.forEach((o, k) => { const x = p.x + nx * o, z = p.z + nz * o; pos.push(x, Math.max(meshH(x, z), groundAt(x, z)) + 0.2, z); uv.push(k / 4, i * 0.15); }); });
     for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < 4; k++) { const a = i * 5 + k, b = a + 5; idx.push(a, a + 1, b, a + 1, b + 1, b); }
     const tgm = new THREE.BufferGeometry(); tgm.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); tgm.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); tgm.setIndex(idx); tgm.computeVertexNormals();
     const tm = new THREE.Mesh(tgm, trackMat); tm.receiveShadow = true; tm.renderOrder = 1; scene.add(tm);
@@ -352,7 +360,7 @@ export function buildWorld(scene, opts = {}) {
     m.position.set(x, groundAt(x, z) + 0.16, z); scene.add(m); world.pads.push({ x, z, mesh: m, cd: 0 });
   };
   mkPad(10, 43); mkPad(-10, -43); mkPad(43, -10); mkPad(-43, 10);
-  SITES.forEach((o) => { if (!o.main) mkPad(o.x + Math.sin(o.rot) * 26, o.z + Math.cos(o.rot) * 26); });
+  SITES.forEach((o) => { if (!o.main) mkPad(o.x + Math.sin(o.rot) * 25 + Math.cos(o.rot) * 10, o.z + Math.cos(o.rot) * 25 - Math.sin(o.rot) * 10); });
 
   /* ----- trees (instanced) ----- */
   const N = lowFx ? 160 : 300, spots = [];
