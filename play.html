@@ -22,6 +22,7 @@
     <div class="h-alive"><b id="hAlive">23</b><span>ROLLERS LEFT</span></div>
     <div class="h-kills"><b id="hKills">0</b><span>ELIMS</span></div>
     <div class="h-storm" id="hStorm">STORM CLOSES IN 0:35</div>
+    <div class="h-streak" id="hStreak" hidden><b id="hStreakN">x2</b><span>STREAK</span><u><i id="hStreakBar"></i></u></div>
   </div>
   <canvas id="mini" width="170" height="170"></canvas>
   <ul id="feed"></ul>
@@ -46,6 +47,7 @@
   <div id="keys"></div>
   <div id="ret"><i></i></div>
   <div id="lock" hidden></div>
+  <div id="duel" hidden><span>FINAL DUEL</span><b id="duelName"></b><u><i id="duelHp"></i></u></div>
   <div id="dir"><i></i></div>
   <div id="hurt"></div>
   <div id="stormfx"></div>
@@ -104,10 +106,15 @@
 <!-- END -->
 <section class="ov ov--dim" id="end" hidden>
   <div class="ov__in ov__in--sm">
-    <img class="coin" src="assets/logo-512.png" alt="$DMR" width="150" height="150">
     <p class="kicker" id="endKicker">MATCH OVER</p>
     <h2 id="endTitle">#1 LAST MAN ROLLN</h2>
     <div class="stats"><div><b id="eplace">#1</b><span>placed</span></div><div><b id="ekills">0</b><span>elims</span></div><div><b id="etime">0:00</b><span>survived</span></div></div>
+    <canvas id="card" width="1200" height="675" aria-label="Your result card"></canvas>
+    <div class="row row--share">
+      <button class="alt alt--x" id="btnShare">Share on X</button>
+      <button class="alt" id="btnSave">Save card</button>
+    </div>
+    <p class="fine" id="shareNote" hidden></p>
     <button class="go" id="btnAgain">ROLL AGAIN</button>
     <div class="row">
       <a class="alt" href="https://pump.fun/coin/63hc4n3M1wjJCie9Ri1t78971Ky51uH3MBkr1dYBpump" target="_blank" rel="noopener">Buy $DMR</a>

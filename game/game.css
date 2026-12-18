@@ -117,6 +117,22 @@ a { color: inherit; text-decoration: none; }
 #ret i { position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #0008, inset 0 0 0 1px #0008; }
 #ret i::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: var(--cy); }
 #ret.hit i { border-color: var(--mag); transform: scale(1.35) rotate(45deg); border-radius: 4px; }
+#lock.acq { border-color: var(--cy); opacity: .7; animation: acq .5s linear forwards; }
+@keyframes acq { from { transform-origin: center; scale: 1.6; } to { scale: 1; } }
+#duel { position: absolute; top: max(62px, calc(env(safe-area-inset-top) + 56px)); left: 50%; translate: -50% 0; width: min(420px, 56vw); text-align: center; display: grid; gap: 4px; }
+#duel span { font: 700 10px var(--mono); letter-spacing: .3em; color: var(--mag); }
+#duel b { font: 900 clamp(14px, 2.4vw, 20px) var(--disp); text-shadow: 2px 2px 0 var(--mag); }
+#duel u { display: block; height: 10px; border-radius: 6px; background: rgba(8,6,20,.8); border: 1px solid #ff2bd688; overflow: hidden; }
+#duel i { display: block; height: 100%; background: linear-gradient(90deg, var(--mag), #ff7a3a); transform-origin: left; }
+.h-streak { background: rgba(255,210,58,.16); border: 1px solid var(--gold); border-radius: 10px; padding: 7px 12px; display: flex; align-items: center; gap: 8px; position: relative; overflow: hidden; }
+.h-streak b { font: 900 20px var(--disp); color: var(--gold); }
+.h-streak span { font-size: 9.5px; letter-spacing: .14em; color: #fff; }
+.h-streak u { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; }
+.h-streak i { display: block; height: 100%; background: var(--gold); transform-origin: left; }
+.h-streak.rapid { animation: pulse .6s infinite; }
+#card { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid #ffffff2a; margin: 0 0 12px; }
+.row--share { margin: 0 0 12px; }
+.alt--x { border-color: var(--cy); color: #fff; }
 #ret.locked i { border-color: var(--gold); }
 #lock { position: absolute; left: 0; top: 0; width: 64px; height: 64px; margin: -32px 0 0 -32px; border: 2px solid var(--gold); border-radius: 10px; clip-path: polygon(0 0, 30% 0, 30% 8%, 70% 8%, 70% 0, 100% 0, 100% 30%, 92% 30%, 92% 70%, 100% 70%, 100% 100%, 70% 100%, 70% 92%, 30% 92%, 30% 100%, 0 100%, 0 70%, 8% 70%, 8% 30%, 0 30%); animation: lock .5s linear infinite; }
 @keyframes lock { 50% { opacity: .5; } }

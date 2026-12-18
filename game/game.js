@@ -191,7 +191,7 @@ function coverFrom(b, e) {
 function los(a, b) { chest(a, v1); chest(b, v2); const dist = v1.distanceTo(v2); v2.sub(v1).divideScalar(dist); return castWorld(v1, v2, dist) >= dist - 0.01; }
 
 /* ---------- HUD ---------- */
-const hud = { alive: $('#hAlive'), kills: $('#hKills'), storm: $('#hStorm'), hp: $('#bHp'), sh: $('#bSh'), tHp: $('#tHp'), tSh: $('#tSh'), boost: $('#bBoost'), surge: $('#bSurge'), mSurge: $('#mSurge'), rockets: $('#hRockets'), feed: $('#feed'), banner: $('#banner'), ret: $('#ret'), lock: $('#lock'), hurt: $('#hurt'), stormfx: $('#stormfx'), prompt: $('#prompt'), mindbar: $('#mindbar'), keys: $('#keys') };
+const hud = { alive: $('#hAlive'), kills: $('#hKills'), storm: $('#hStorm'), hp: $('#bHp'), sh: $('#bSh'), tHp: $('#tHp'), tSh: $('#tSh'), boost: $('#bBoost'), surge: $('#bSurge'), mSurge: $('#mSurge'), rockets: $('#hRockets'), feed: $('#feed'), banner: $('#banner'), ret: $('#ret'), lock: $('#lock'), hurt: $('#hurt'), stormfx: $('#stormfx'), prompt: $('#prompt'), mindbar: $('#mindbar'), keys: $('#keys'), duel: $('#duel'), duelName: $('#duelName'), duelHp: $('#duelHp'), streak: $('#hStreak'), streakN: $('#hStreakN'), streakBar: $('#hStreakBar') };
 const mini = $('#mini'), mctx = mini.getContext('2d'), miniBase = drawMinimapBase(170);
 let hurtA = 0, hitT = 0;
 function banner(text, small = '') { hud.banner.innerHTML = `${text}${small ? `<small>${small}</small>` : ''}`; hud.banner.classList.remove('show'); void hud.banner.offsetWidth; hud.banner.classList.add('show'); }
@@ -356,6 +356,7 @@ function newMatch() {
   const zo = rand(-70, 70), ang = rand(-0.25, 0.25);
   shipS.dir.set(Math.cos(ang), 0, Math.sin(ang)); shipS.pos.set(-300, 150, zo);
   G.time = 0; G.live = false; G.lock = null; G.won = false; G.introT = 0; G.tip = 0;
+  G.lockC = null; G.lockT = 0; G.lockCd = 0; G.duel = null; G.beat = 0; G.beatN = 0; P.streak = 0; P.streakT = 0; P.best = 0; P.rapidT = 0; hud.duel.hidden = true; hud.streak.hidden = true;
   HU.aimPitch = 0; HU.setMode('aim'); hero.visible = true;
   G.state = 'intro';
   prompt(G.mode === 'mind' ? 'CLICK TO DROP<small>or just wait · the ship drops you over the island</small>' : 'PRESS SPACE OR CLICK TO DROP');
@@ -396,10 +397,37 @@ function killBot(b, by) {
   fx.burst(v1, b.def.color, 34, 10, 0.8, 8); fx.burst(v1, 0xffffff, 10, 6, 0.5, 4); fx.wave(b.pos, b.def.color, 8, 0.6);
   const mine = by === P;
   feed(by ? by.name : 'THE STORM', b.name, mine);
-  if (mine) { P.kills++; P.surge = Math.min(1, P.surge + 0.25); SFX.kill(); banner(`ELIMINATED ${b.name}`, `${aliveCount() - 1} RIVALS LEFT`); }
+  if (mine) {
+    P.kills++; P.surge = Math.min(1, P.surge + 0.25); SFX.kill();
+    P.streak = P.streakT > 0 ? P.streak + 1 : 1; P.streakT = STREAK_T; P.best = Math.max(P.best, P.streak);
+    const st = STREAKS[Math.min(P.streak, STREAKS.length - 1)];
+    if (st) { st.give(); banner(st.title, `${st.bonus} · ${b.name} DOWN`); for (let i = 0; i < Math.min(P.streak, 5); i++) tone('square', 520 + i * 130, 520 + i * 130, 0.09, 0.05, i * 0.07); G.shake = Math.max(G.shake, 0.3); }
+    else banner(`ELIMINATED ${b.name}`, `${aliveCount() - 1} RIVALS LEFT`);
+  }
   else { const d = b.pos.distanceTo(P.pos); if (d < 120) tone('square', 300, 120, 0.2, 0.05 * (1 - d / 120)); }
   if (Math.random() < 0.5) { addShard(v2.copy(b.pos)); }
-  if (P.alive && inMatch()) { const left = aliveCount(); if (left === 1) win(); else if (left === 2 && G.state === 'play') banner('2 ROLLERS LEFT', 'FINISH IT'); }
+  if (P.alive && inMatch()) { const left = aliveCount(); if (left === 1) win(); else if (left === 2 && G.state === 'play') startDuel(); }
+}
+/* elimination streaks: each kill inside the window raises the streak and pays out more */
+const STREAK_T = 20, STREAKS = [null, null,
+  { title: 'DOUBLE ROLL', bonus: 'RAPID FIRE 8s', give() { P.rapidT = 8; } },
+  { title: 'TRIPLE THREAT', bonus: 'RAPID FIRE +1 ROCKET', give() { P.rapidT = 10; P.rockets++; } },
+  { title: 'RAMPAGE', bonus: '+40 SHIELD', give() { P.rapidT = 10; P.shield = Math.min(100, P.shield + 40); } },
+  { title: 'UNSTOPPABLE', bonus: 'NEURAL SURGE READY', give() { P.rapidT = 12; P.surge = 1; P.rockets++; } }];
+/* the last rival becomes a named boss: tougher, hunts you down, gets a health bar and a heartbeat */
+function startDuel() {
+  const b = bots.find((o) => o.alive); if (!b || G.duel) return; G.duel = b;
+  b.maxHp = Math.round(DF.hp * 1.6); b.hp = b.maxHp; b.acc *= 1.15; b.coverCd = 0; b.enemy = null; b.think = 0;
+  hud.duelName.textContent = b.name; banner('FINAL DUEL', `${b.name} IS THE LAST ONE STANDING`);
+  tone('sawtooth', 110, 55, 0.9, 0.12); tone('sawtooth', 165, 82, 0.9, 0.08, 0.05); G.shake = Math.max(G.shake, 0.4); G.beat = 1;
+}
+function updateDuel(dt) {
+  P.streakT -= dt; P.rapidT -= dt; if (P.streakT <= 0) P.streak = 0;
+  const b = G.duel; if (!b || !b.alive || G.state !== 'play') return;
+  G.beat -= dt; if (G.beat <= 0) { /* heartbeat that quickens as either fighter gets low */
+    const low = Math.min(b.hp / b.maxHp, P.hp / 100); G.beat = 0.34 + 0.36 * clamp(low, 0, 1); G.beatN++;
+    tone('sine', 78, 42, 0.16, 0.24); tone('sine', 62, 38, 0.14, 0.16, 0.13); if (G.beatN % 4 === 0) tone('triangle', 196, 185, 0.5, 0.035); if (G.beatN % 8 === 4) tone('triangle', 233, 220, 0.5, 0.035);
+  }
 }
 function hurtPlayer(dmg, from) {
   if (!P.alive || G.state !== 'play') return;
@@ -416,7 +444,7 @@ function hitMark() { hud.ret.classList.add('hit'); hitT = 0.09; SFX.hit(); }
 function fireBlaster(lockBot) {
   P.hand ^= 1; HU.kick[P.hand] = 1; const mz = HU.muzzles[P.hand]; mz.getWorldPosition(v1); mz.userData.flash.material.opacity = 1;
   let hit = null; const end = v2;
-  if (lockBot) { chest(lockBot, end); if (Math.random() < 0.85) hit = lockBot; else end.add(v3.set(rand(-2.5, 2.5), rand(-1, 2.5), rand(-2.5, 2.5))); }
+  if (lockBot) { chest(lockBot, end); if (Math.random() < (lockBot.dodgeT > 0 ? 0.5 : 0.85)) hit = lockBot; else end.add(v3.set(rand(-2.5, 2.5), rand(-1, 2.5), rand(-2.5, 2.5))); }
   else { const r = aimRay(), tS = castWorld(r.origin, r.direction, 420), c = castBots(r.origin, r.direction, tS); if (c.bot && c.t > 4) { hit = c.bot; end.copy(r.origin).addScaledVector(r.direction, c.t); } else { const as = assistBot(r, tS); if (as) { hit = as; chest(as, end); } else end.copy(r.origin).addScaledVector(r.direction, tS); } }
   if (lockBot) { v3.copy(end).sub(v1).normalize(); spook(v1, v3, lockBot); } else { const r = aimRay(); spook(r.origin, r.direction); }
   const col = P.hand ? 0xff7be6 : 0x7df6ff; fx.tracer(v1, end, col); SFX.shot();
@@ -445,7 +473,7 @@ function doRocket() {
   if (G.state !== 'play' || P.rockets <= 0 || P.rocketCd > 0) return;
   P.rockets--; P.rocketCd = 0.7;
   const o = v1.copy(P.pos).setY(P.pos.y + 2.3), target = v2;
-  const t = G.mode === 'mind' ? (G.lock || nearestBot(95)) : null;
+  const t = G.lock || (G.mode === 'mind' ? nearestBot(95) : null);
   if (t) chest(t, target); else { const r = aimRay(), tS = castWorld(r.origin, r.direction, 300), c = castBots(r.origin, r.direction, tS); target.copy(r.origin).addScaledVector(r.direction, c.bot && c.t > 4 ? c.t : tS); }
   const m = makeRocket(); m.position.copy(o); m.lookAt(target); scene.add(m);
   rockets.push({ mesh: m, pos: m.position, vel: target.clone().sub(o).normalize().multiplyScalar(70), life: 4 });
@@ -465,6 +493,21 @@ function doSurge() {
   fx.wave(P.pos, 0x1ef2ff, 26, 0.7); fx.wave(P.pos, 0xff2bd6, 16, 0.5); fx.burst(o, 0x9ff8ff, 60, 16, 0.6, 0);
   for (const b of list) { chest(b, v2); fx.bolt(o, v2); fx.burst(v2, 0x9ff8ff, 24, 9, 0.5, 4); hurtBot(b, 75, P); }
   SFX.surge(); G.shake = 0.5; banner('NEURAL SURGE', list.length ? `${list.length} TARGETS HIT BY THOUGHT` : 'NO TARGETS IN RANGE');
+}
+/* Neuralink mode: rest the reticle on a rival for half a second and it locks on. The view then follows them
+   gently, shots go to the locked rival, and a deliberate pull away breaks it. */
+function linkLock(dt) {
+  const r = aimRay(); let cur = G.lock; G.lockCd -= dt;
+  const offOf = (b) => { chest(b, v4).sub(r.origin); const t = v4.dot(r.direction); return t < 4 || t > 110 ? 9 : Math.sqrt(Math.max(0, v4.lengthSq() - t * t)) / t; };
+  if (cur && (!cur.alive || offOf(cur) > 0.17 || !los(P, cur))) { cur = null; G.lockC = null; G.lockT = 0; G.lockCd = 0.45; }
+  if (!cur && G.lockCd <= 0) {
+    let best = null, bo = 0.05; for (const b of bots) { if (!b.alive || !b.mesh.visible) continue; const o = offOf(b); if (o < bo) { bo = o; best = b; } }
+    if (best && best === G.lockC) { G.lockT += dt; if (G.lockT >= 0.5 && los(P, best)) { cur = best; tone('sine', 880, 1500, 0.09, 0.07); tone('sine', 1500, 1500, 0.07, 0.05, 0.09); } } else { G.lockC = best; G.lockT = 0; }
+  }
+  const show = cur || (G.lockT > 0.08 ? G.lockC : null);
+  if (show) { chest(show, v1).project(camera); show._sx = (v1.x * 0.5 + 0.5) * innerWidth; show._sy = (-v1.y * 0.5 + 0.5) * innerHeight; if (cur && locked) { const k = Math.min(1, dt * 5); P.yaw -= v1.x * 0.62 * k; P.pitch = clamp(P.pitch + v1.y * 0.36 * k, -1.15, 0.9); } }
+  G.lockShow = cur ? null : show;
+  return cur;
 }
 function findLock() {
   const w = innerWidth, h = innerHeight; let best = null, bs = 1e9;
@@ -521,9 +564,9 @@ function updatePlayer(dt) {
   if (P.grounded) for (const p of world.pads) if (p.cd <= 0 && Math.abs(P.pos.x - p.x) < 2.6 && Math.abs(P.pos.z - p.z) < 2.6) { p.cd = 1; P.vel.y = 19; P.vel.x *= 1.4; P.vel.z *= 1.4; P.grounded = false; P.energy = 1; SFX.pad(); fx.wave(P.pos, 0x1ef2ff, 6, 0.4); }
   /* fire */
   P.fireCd -= dt; P.rocketCd -= dt;
-  G.lock = mind ? findLock() : null;
+  G.lock = mind ? findLock() : G.mode === 'link' ? linkLock(dt) : null;
   const want = mind ? (!!G.lock || (fireHeld && !rest)) : HOLDFIRE ? latch.fire : down('fire');
-  if (want && P.fireCd <= 0) { P.fireCd = mind ? 0.17 : 0.13; fireBlaster(G.lock); }
+  if (want && P.fireCd <= 0) { P.fireCd = (mind ? 0.17 : 0.13) * (P.rapidT > 0 ? 0.6 : 1); fireBlaster(G.lock); }
   if (boost && Math.random() < 0.7) { v1.set(-sy, 0.1, -cy); v2.copy(P.pos).addScaledVector(v1, 1.6).setY(P.pos.y + 0.8); fx.jet(v2, v1, Math.random() < 0.5 ? 0xffa53a : 0xff2bd6, 2, 9, 0.35); }
 }
 function updateDrop(dt) {
@@ -565,6 +608,7 @@ function updateBots(dt) {
       b.lastEnemy = best; b.enemy = best;
     }
     if (b.enemy && !b.enemy.alive) b.enemy = null;
+    if (G.duel === b && !b.enemy && P.alive && !(b.mode === 'cover' && b.modeT > 0)) { b.mode = 'roam'; b.modeT = 1; b.run = true; b.goal.set(P.pos.x, 0, P.pos.z); }
     /* behaviour: wander at a walk, stop and watch, stand and trade shots, sidestep, or fall back behind cover when hurt */
     b.modeT = (b.modeT ?? rand(0, 5)) - dt; b.coverCd = (b.coverCd || 0) - dt; b.dodgeCd = (b.dodgeCd || 0) - dt; b.dodgeT = (b.dodgeT || 0) - dt;
     const dodging = b.dodgeT > 0 && !out, hiding = b.mode === 'cover' && b.modeT > 0;
@@ -721,7 +765,11 @@ function updateReticle() {
   const el = hud.ret;
   if (cursorLook() && G.state !== 'intro') el.style.transform = `translate(${mx}px,${my}px)`; else el.style.transform = `translate(${innerWidth / 2}px,${innerHeight / 2}px)`;
   el.classList.toggle('locked', !!G.lock);
-  if (G.lock && G.lock.alive) { hud.lock.hidden = false; hud.lock.style.transform = `translate(${G.lock._sx}px,${G.lock._sy}px)`; } else hud.lock.hidden = true;
+  const lk = G.lock && G.lock.alive ? G.lock : G.state === 'play' && G.mode === 'link' ? G.lockShow : null;
+  if (lk) { hud.lock.hidden = false; hud.lock.classList.toggle('acq', lk !== G.lock); hud.lock.style.transform = `translate(${lk._sx}px,${lk._sy}px)`; } else hud.lock.hidden = true;
+  /* final duel bar, streak chip */
+  if (G.duel && G.duel.alive && G.state === 'play') { hud.duel.hidden = false; hud.duelHp.style.transform = `scaleX(${clamp(G.duel.hp / G.duel.maxHp, 0, 1)})`; } else hud.duel.hidden = true;
+  if (P.streak >= 2 && P.streakT > 0 && G.state === 'play') { hud.streak.hidden = false; hud.streakN.textContent = 'x' + P.streak; hud.streakBar.style.transform = `scaleX(${clamp(P.streakT / STREAK_T, 0, 1)})`; hud.streak.classList.toggle('rapid', P.rapidT > 0); } else hud.streak.hidden = true;
 }
 
 /* ---------- flow ---------- */
@@ -746,8 +794,44 @@ function endScreen(won, place) {
   G.state = 'over'; G.won = won; G.lock = null; prompt(''); wasLocked = false; if (document.pointerLockElement) document.exitPointerLock(); document.body.classList.remove('playing');
   ui.end.classList.toggle('lose', !won); $('#endKicker').textContent = won ? 'MOVED BY THOUGHT' : 'ELIMINATED'; $('#endTitle').textContent = won ? '#1 LAST MAN ROLLN' : 'THE CHAIR ROLLS AGAIN';
   $('#eplace').textContent = `#${place}`; $('#ekills').textContent = P.kills; $('#etime').textContent = `${Math.floor(G.time / 60)}:${String(Math.floor(G.time % 60)).padStart(2, '0')}`;
+  drawCard(won, place);
   setTimeout(() => { if (G.state === 'over') ui.end.hidden = false; }, won ? 2600 : 1500);
 }
+/* result card: a picture of the match that can be saved or posted */
+const SITE = 'deadmanrolln.fun/play', DIFF_NAME = { easy: 'ROOKIE', normal: 'ROLLER', hard: 'LEGEND' }, MODE_NAME = { link: 'NEURALINK MODE', kb: 'KEYBOARD + MOUSE', mind: 'CURSOR ONLY' };
+const cardLogo = new Image(); cardLogo.src = 'assets/logo-512.png'; let cardInfo = null;
+function drawCard(won, place) {
+  const cv = $('#card'), c = cv.getContext('2d'), W = cv.width, H = cv.height, time = $('#etime').textContent;
+  cardInfo = { won, place, kills: P.kills, time, best: P.best, diff: DIFF_NAME[G.diff] || 'ROLLER' };
+  const bg = c.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#12062e'); bg.addColorStop(0.55, '#05030d'); bg.addColorStop(1, '#2a0738'); c.fillStyle = bg; c.fillRect(0, 0, W, H);
+  c.save(); c.globalAlpha = 0.16; c.strokeStyle = '#1ef2ff'; c.lineWidth = 1; for (let i = -6; i <= 18; i++) { c.beginPath(); c.moveTo(W / 2 + (i - 6) * 40, H * 0.62); c.lineTo(W / 2 + (i - 6) * 260, H); c.stroke(); } for (let j = 0; j < 7; j++) { const y = H * 0.62 + Math.pow(j / 6, 1.8) * H * 0.38; c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); } c.restore();
+  const gl = c.createRadialGradient(240, 300, 20, 240, 300, 330); gl.addColorStop(0, 'rgba(255,43,214,.5)'); gl.addColorStop(1, 'rgba(255,43,214,0)'); c.fillStyle = gl; c.fillRect(0, 0, 600, H);
+  if (cardLogo.complete && cardLogo.naturalWidth) { c.save(); c.beginPath(); c.arc(240, 300, 150, 0, 6.3); c.clip(); c.drawImage(cardLogo, 90, 150, 300, 300); c.restore(); }
+  c.strokeStyle = '#ffd23a'; c.lineWidth = 8; c.beginPath(); c.arc(240, 300, 154, 0, 6.3); c.stroke();
+  const F = (w, px, fam) => `${w} ${px}px ${fam === 'm' ? "'JetBrains Mono', monospace" : "'Unbounded', system-ui, sans-serif"}`;
+  c.textBaseline = 'alphabetic'; c.textAlign = 'left';
+  c.font = F(700, 22, 'm'); c.fillStyle = '#1ef2ff'; c.fillText(won ? 'M O V E D   B Y   T H O U G H T' : 'L A S T   M A N   R O L L N', 450, 120);
+  const title = won ? ['#1 LAST MAN', 'ROLLN'] : [`PLACED #${place}`, 'OF 23 ROLLERS'];
+  c.font = F(900, won ? 78 : 80, 'd'); c.fillStyle = '#ff2bd6'; c.fillText(title[0], 454, 214); c.fillStyle = '#fff'; c.fillText(title[0], 450, 210);
+  c.font = F(900, won ? 78 : 44, 'd'); c.fillStyle = won ? '#ff2bd6' : '#0000'; c.fillText(title[1], 454, won ? 300 : 270); c.fillStyle = won ? '#ffd23a' : '#cfc9ea'; c.fillText(title[1], 450, won ? 296 : 268);
+  const stats = [[String(P.kills), 'ELIMS'], [time, 'SURVIVED'], ['x' + Math.max(P.best, P.kills ? 1 : 0), 'BEST STREAK']];
+  stats.forEach(([v, l], i) => { const x = 450 + i * 240; c.font = F(900, 64, 'd'); c.fillStyle = '#1ef2ff'; c.fillText(v, x, 420); c.font = F(500, 18, 'm'); c.fillStyle = '#a59fc6'; c.fillText(l, x, 452); });
+  c.font = F(700, 20, 'm'); const tags = [cardInfo.diff + ' DIFFICULTY', MODE_NAME[G.mode] || '']; let tx = 450;
+  for (const t of tags) { if (!t) continue; const tw = c.measureText(t).width + 32; c.strokeStyle = t.includes('NEURALINK') ? '#ffd23a' : '#ffffff55'; c.lineWidth = 2; c.beginPath(); c.roundRect ? c.roundRect(tx, 492, tw, 44, 22) : c.rect(tx, 492, tw, 44); c.stroke(); c.fillStyle = t.includes('NEURALINK') ? '#ffd23a' : '#e6e2f8'; c.fillText(t, tx + 16, 521); tx += tw + 14; }
+  c.fillStyle = '#ffd23a'; c.fillRect(0, H - 64, W, 64); c.fillStyle = '#12062e'; c.font = F(900, 26, 'd'); c.fillText('$DMR', 40, H - 23); c.textAlign = 'right'; c.font = F(700, 22, 'm'); c.fillText('PLAY IT: ' + SITE.toUpperCase(), W - 40, H - 24);
+}
+const cardBlob = () => new Promise((res) => $('#card').toBlob(res, 'image/png'));
+const shareText = () => { const i = cardInfo || { won: false, place: 0, kills: 0, diff: 'ROLLER' }; return `${i.won ? 'I just won' : `I placed #${i.place} in`} Last Man Rolln ${i.won ? '🏆' : ''} with ${i.kills} elim${i.kills === 1 ? '' : 's'} on ${i.diff}${G.mode === 'link' ? ', in Neuralink mode' : ''}. Can you beat it? $DMR`.replace(/  +/g, ' '); };
+async function saveCard() { const b = await cardBlob(); if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'last-man-rolln.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+async function shareCard() {
+  const note = $('#shareNote'), b = await cardBlob(), file = b && typeof File === 'function' ? new File([b], 'last-man-rolln.png', { type: 'image/png' }) : null;
+  if (file && isTouch && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text: shareText() + ' https://' + SITE }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  /* X cannot take a picture through a link, so put the card on the clipboard to paste, or save it to attach */
+  let how = 'saved'; try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); how = 'copied'; } catch (e) { saveCard(); }
+  note.textContent = how === 'copied' ? 'Card copied. Paste it into the post with Ctrl+V.' : 'Card saved. Attach it to the post.'; note.hidden = false;
+  window.open('https://x.com/intent/post?text=' + encodeURIComponent(shareText()) + '&url=' + encodeURIComponent('https://' + SITE), '_blank', 'noopener');
+}
+$('#btnShare').addEventListener('click', shareCard); $('#btnSave').addEventListener('click', saveCard);
 function win() { if (G.state === 'over') return; SFX.win(); banner('#1 LAST MAN ROLLN', 'NOTHING STOPS THE ROLL'); endScreen(true, 1); }
 function lose(from) {
   if (G.state === 'over') return; P.alive = false; const place = aliveCount() + 1; hero.visible = false; chest(P, v1);
@@ -788,7 +872,7 @@ function tick(dt) {
     if (inMatch()) { G.time += dt; updateZone(dt); }
     if (G.state === 'drop') updateDrop(dt); else if (G.state === 'play') updatePlayer(dt);
     if (G.state !== 'menu') { updateBots(dt); updatePickups(dt); }
-    pollPad(dt); updateAmbient(dt); if (world.cull) world.cull(camera.position); if (G.state === 'play') { updateDwell(dt); if (G.tip > 0) { G.tip -= dt; if (G.tip <= 0) prompt(''); } }
+    pollPad(dt); updateAmbient(dt); if (world.cull) world.cull(camera.position); if (G.state === 'play') { updateDwell(dt); updateDuel(dt); if (G.tip > 0) { G.tip -= dt; if (G.tip <= 0) prompt(''); } }
     if (G.state === 'over' && G.won) { confT -= dt; if (confT <= 0) { confT = 0.12; v1.set(P.pos.x + rand(-7, 7), P.pos.y + rand(5, 9), P.pos.z + rand(-7, 7)); fx.burst(v1, [0xffd23a, 0xff2bd6, 0x1ef2ff, 0xffffff][Math.floor(Math.random() * 4)], 14, 5, 1.6, 6, 0); } }
     updateHero(dt); updateCamera(dt); fx.update(dt);
     if (G.state !== 'menu') { updateHUD(); updateReticle(); }
@@ -798,4 +882,4 @@ function tick(dt) {
 requestAnimationFrame(frame);
 
 /* test / debug hook (no gameplay effect) */
-window.__dmr = { press, release, latch, BIND, renderer, scene, camera, world, post: (v) => { if (v === false) { composerKeep = composer || composerKeep; composer = null; } else if (composerKeep) composer = composerKeep; }, G, P, get bots() { return bots; }, start, setMode, doDrop, doRocket, doSurge, win, lose: () => lose(null), tick, keys, fire: (v) => { fireHeld = v; }, fireAt: fireBlaster, get crates() { return crates; }, cursor: (x, y) => { mx = x; my = y; }, hurtBot, setDiff, render: () => renderer.render(scene, camera) };
+window.__dmr = { press, release, latch, BIND, renderer, scene, camera, world, post: (v) => { if (v === false) { composerKeep = composer || composerKeep; composer = null; } else if (composerKeep) composer = composerKeep; }, G, P, get bots() { return bots; }, start, setMode, doDrop, doRocket, doSurge, win, lose: () => lose(null), tick, keys, fire: (v) => { fireHeld = v; }, fireAt: fireBlaster, get crates() { return crates; }, cursor: (x, y) => { mx = x; my = y; }, hurtBot, setDiff, startDuel, shareText, drawCard, render: () => renderer.render(scene, camera) };
