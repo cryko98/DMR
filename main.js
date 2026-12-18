@@ -6,29 +6,8 @@
   const rand = (a, b) => a + Math.random() * (b - a);
   const MAG = '255,43,214', CY = '30,242,255';
 
-  /* ---------- boot sequence: head → implant → beam → reveal ---------- */
-  const boot = $('#boot'), bootfx = $('#bootfx');
-  const goLive = () => { document.body.classList.add('is-live'); typeLead(); startGhost(); };
-  if (reduced) {
-    boot.remove(); bootfx.remove(); requestAnimationFrame(goLive);
-  } else {
-    let seen = false;
-    try { seen = !!sessionStorage.getItem('dmr-booted'); sessionStorage.setItem('dmr-booted', '1'); } catch (e) {}
-    // first visit plays the full sequence, later page loads in the same session a short one
-    const T = seen ? { charge: 350, fire: 800, open: 1100 } : { charge: 1350, fire: 2300, open: 2640 };
-    const status = $('#bootStatus');
-    const place = () => {
-      const r = $('#bootImplant').getBoundingClientRect();
-      [boot, bootfx].forEach(el => { el.style.setProperty('--x', r.left + r.width / 2 + 'px'); el.style.setProperty('--y', r.top + r.height / 2 + 'px'); });
-    };
-    place(); addEventListener('resize', place);
-    if (seen) boot.querySelectorAll('.boot__line, .boot__fill, .boot__implant, .boot__status').forEach(el => { el.style.transitionDuration = '.3s'; el.style.transitionDelay = '0s'; });
-    requestAnimationFrame(() => requestAnimationFrame(() => boot.classList.add('is-draw')));
-    setTimeout(() => { boot.classList.add('is-charge'); status.textContent = '1024 / 1024 ELECTRODES ONLINE'; }, T.charge);
-    setTimeout(() => { place(); boot.classList.add('is-fire'); bootfx.classList.add('is-fire'); status.textContent = 'LINK ESTABLISHED'; }, T.fire);
-    setTimeout(() => { place(); boot.classList.add('is-open'); bootfx.classList.add('is-open'); goLive(); }, T.open);
-    setTimeout(() => { removeEventListener('resize', place); boot.remove(); bootfx.remove(); }, T.open + 1400);
-  }
+  /* ---------- start ---------- */
+  requestAnimationFrame(() => { document.body.classList.add('is-live'); typeLead(); startGhost(); });
 
   /* ---------- typed lead ---------- */
   function typeLead() {

@@ -22,43 +22,6 @@
 </head>
 <body>
 
-<!-- boot sequence -->
-<div class="boot" id="boot" aria-hidden="true">
-  <div class="boot__stage">
-    <svg class="boot__head" viewBox="0 0 400 440" fill="none">
-      <defs>
-        <linearGradient id="bg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1ef2ff"/><stop offset="1" stop-color="#ff2bd6"/></linearGradient>
-        <radialGradient id="bg2" cx="44%" cy="14%" r="60%"><stop offset="0" stop-color="#1ef2ff" stop-opacity=".28"/><stop offset=".5" stop-color="#7a3cff" stop-opacity=".1"/><stop offset="1" stop-color="#7a3cff" stop-opacity="0"/></radialGradient>
-      </defs>
-      <path class="boot__fill" d="M132 440C134 400 132 368 124 342C78 304 48 226 70 150C95 60 200 30 270 70C310 95 326 140 322 176C321 186 319 192 318 197L352 250C355 256 350 260 342 261L329 263C332 270 335 275 334 281C333 286 326 287 325 291C327 295 333 298 331 304C329 310 324 315 322 326C318 350 290 358 256 355C242 372 241 404 246 440Z" fill="url(#bg2)"/>
-      <path class="boot__line" pathLength="1" stroke="url(#bg1)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M132 440C134 400 132 368 124 342C78 304 48 226 70 150C95 60 200 30 270 70C310 95 326 140 322 176C321 186 319 192 318 197L352 250C355 256 350 260 342 261L329 263C332 270 335 275 334 281C333 286 326 287 325 291C327 295 333 298 331 304C329 310 324 315 322 326C318 350 290 358 256 355C242 372 241 404 246 440"/>
-      <path class="boot__line boot__line--thin" pathLength="1" stroke="url(#bg1)" stroke-width="1.6" stroke-linecap="round" d="M196 196C176 190 166 212 176 234C182 248 196 250 200 240"/>
-      <path class="boot__line boot__line--thin" pathLength="1" stroke="url(#bg1)" stroke-width="1.6" stroke-linecap="round" d="M284 192C292 188 300 189 306 193"/>
-      <g class="boot__threads" stroke-linecap="round" stroke-width="1.3">
-        <path pathLength="1" stroke="#1ef2ff" d="M177 64C170 96 132 110 112 150"/>
-        <path pathLength="1" stroke="#ff2bd6" d="M177 64C176 104 150 140 140 196"/>
-        <path pathLength="1" stroke="#1ef2ff" d="M177 64C184 110 176 140 188 168"/>
-        <path pathLength="1" stroke="#ff2bd6" d="M177 64C196 100 214 124 222 160"/>
-        <path pathLength="1" stroke="#1ef2ff" d="M177 64C210 84 246 104 262 140"/>
-        <path pathLength="1" stroke="#ff2bd6" d="M177 64C160 100 118 150 104 214"/>
-        <path pathLength="1" stroke="#1ef2ff" d="M177 64C204 96 250 130 286 150"/>
-      </g>
-      <g class="boot__nodes">
-        <circle cx="112" cy="150" r="3.2" fill="#1ef2ff"/><circle cx="140" cy="196" r="3.2" fill="#ff2bd6"/><circle cx="188" cy="168" r="3.2" fill="#1ef2ff"/>
-        <circle cx="222" cy="160" r="3.2" fill="#ff2bd6"/><circle cx="262" cy="140" r="3.2" fill="#1ef2ff"/><circle cx="104" cy="214" r="3.2" fill="#ff2bd6"/><circle cx="286" cy="150" r="3.2" fill="#1ef2ff"/>
-      </g>
-      <circle class="boot__charge" cx="177" cy="60" r="22" stroke="#1ef2ff" stroke-width="1.5"/>
-      <circle class="boot__implant" id="bootImplant" cx="177" cy="60" r="9" fill="#fff"/>
-    </svg>
-    <p class="boot__status" id="bootStatus">WAKING N1 IMPLANT</p>
-  </div>
-</div>
-<div class="bootfx" id="bootfx" aria-hidden="true">
-  <i class="bootfx__flash"></i>
-  <i class="bootfx__beam"></i>
-  <i class="bootfx__ring"></i>
-</div>
-
 <div class="scanlines" aria-hidden="true"></div>
 <div class="progress" aria-hidden="true"><i id="progress"></i></div>
 
