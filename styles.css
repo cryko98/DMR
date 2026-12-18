@@ -367,3 +367,114 @@ p + p { margin-top: 1em; }
   .reveal { opacity: 1; transform: none; filter: none; }
   .ghost { display: none; }
 }
+
+/* =====================================================
+   Responsive layer — content and background imagery
+   ===================================================== */
+.wrap { width: min(1240px, 100% - clamp(32px, 6vw, 96px)); }
+.hero__grid { width: min(1320px, 100% - clamp(32px, 6vw, 96px)); }
+h2, h3, p, .big, .statement__text { overflow-wrap: break-word; }
+
+/* background images always fill their section */
+.why__img picture { display: block; width: 100%; height: 100%; }
+.decode__bg img { width: 100%; height: 100%; object-fit: cover; object-position: 40% center; }
+.decode__bg { top: 0; bottom: auto; aspect-ratio: 16 / 9; width: min(1000px, 68vw); right: -4vw; }
+.hero__logo { width: min(100%, 560px, 68svh); }
+
+/* large desktops / ultrawide */
+@media (min-width: 1700px) {
+  body { font-size: 18.5px; }
+  .wrap { width: min(1480px, 100% - 160px); }
+  .hero__grid { width: min(1560px, 100% - 160px); }
+  .hero__logo { width: min(100%, 660px, 68svh); }
+  .raster canvas { height: 230px; }
+}
+
+/* tablets and below: section art becomes a full-bleed backdrop */
+@media (max-width: 1020px) {
+  .hero { padding: 104px 0 96px; }
+  .hero__logo { width: min(58vw, 380px, 46svh); }
+  .hero__vignette { background:
+    radial-gradient(ellipse 110% 55% at 50% 68%, rgba(5,3,13,.72), transparent 75%),
+    linear-gradient(to bottom, rgba(5,3,13,.65), transparent 22%, transparent 60%, var(--bg)); }
+  .decode__bg { inset: 0; width: 100%; height: 100%; aspect-ratio: auto; opacity: .32;
+    -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 35%, transparent 75%); mask-image: linear-gradient(to bottom, #000 0, #000 35%, transparent 75%); }
+  .decode__bg img { object-position: 62% top; }
+  .statement__img { inset: 0; width: 100%; opacity: .34;
+    -webkit-mask-image: radial-gradient(ellipse 90% 70% at 50% 55%, #000 20%, transparent 78%); mask-image: radial-gradient(ellipse 90% 70% at 50% 55%, #000 20%, transparent 78%); }
+  .why { min-height: 100svh; }
+  .why__shade { background: linear-gradient(to bottom, var(--bg) 0, transparent 16%, rgba(5,3,13,.15) 38%, rgba(5,3,13,.92) 70%, var(--bg)); }
+  .cards { gap: 14px; }
+  .tl { margin-left: 0; }
+}
+
+/* portrait screens get portrait-cropped hero art */
+@media (max-width: 900px) { .hero__bg { background-image: url(assets/hero-sm.webp); } }
+@media (max-aspect-ratio: 4/5) {
+  .hero__bg { background-image: url(assets/hero-tall.webp); inset: -4%; }
+  .why__img img { object-position: center; }
+}
+
+/* phones */
+@media (max-width: 600px) {
+  .nav { top: 10px; width: calc(100% - 20px); padding: 7px 8px 7px 10px; }
+  .nav__brand img { width: 30px; height: 30px; }
+  .hero { padding: 88px 0 92px; }
+  .hero__grid { gap: 22px; }
+  .title { margin-top: 16px; }
+  .hero__cta { gap: 10px; }
+  .hero__cta .btn:first-child { flex: 1 1 100%; }
+  .hero__cta .btn--ghost { flex: 1 1 0; }
+  .ca { padding-left: 12px; gap: 8px; }
+  .ca__addr { font-size: 12px; }
+  .scrollcue span { display: none; }
+  h2 { font-size: clamp(26px, 8.6vw, 44px); }
+  .sec { padding: 76px 0; }
+  .sec__sub { font-size: 16.5px; }
+  .big { font-size: 21px; }
+  .stat { padding: 20px 14px; }
+  .stat b { font-size: clamp(18px, 5.6vw, 30px); }
+  .stat span { font-size: 10px; letter-spacing: .1em; }
+  .raster canvas { height: 150px; }
+  .card { padding: 24px 20px 50px; }
+  .statement { padding: 96px 0; }
+  .statement__text { font-size: clamp(24px, 7.4vw, 40px); }
+  .why { padding: 70px 0 60px; }
+  .tl h3 { font-size: 20px; }
+  .step { padding: 26px 20px 28px; }
+  .step b { font-size: 48px; margin-bottom: 16px; }
+  .specs div { padding: 16px 14px; }
+  .ca--wide { flex-wrap: wrap; }
+  .ca--wide .ca__addr { flex: 1 1 100%; order: 3; white-space: normal; word-break: break-all; font-size: 12.5px; padding-bottom: 6px; }
+  .ca--wide .ca__copy { margin-left: auto; }
+  .buy__cta .btn { flex: 1 1 auto; }
+  .marquee__track { padding: 12px 0; gap: 22px; }
+}
+
+/* very small phones */
+@media (max-width: 380px) {
+  .btn--sm { --p: 10px 14px; }
+  .eyebrow { letter-spacing: .08em; padding: 7px 10px; }
+  .specs { grid-template-columns: 1fr; }
+}
+
+/* short landscape screens (phones on their side, small laptops) */
+@media (max-height: 560px) and (orientation: landscape) {
+  .hero { min-height: 0; padding: 92px 0 60px; }
+  .hero__grid { grid-template-columns: minmax(0, 1.3fr) minmax(0, .7fr); }
+  .hero__logo { order: 0; width: min(100%, 70svh); }
+  .hero__lead { min-height: 0; }
+  .scrollcue { display: none; }
+  .why { min-height: 0; padding-top: 55svh; }
+}
+
+/* family backdrop: on narrow screens show the picture first, copy below it */
+@media (max-width: 1020px) {
+  .why { min-height: 0; padding-top: 60svh; align-items: flex-start; }
+  .why__img { inset: 0 0 auto 0; height: 86svh; }
+  .why__shade { background: linear-gradient(to bottom, var(--bg) 0, transparent 10svh, transparent 40svh, rgba(5,3,13,.9) 64svh, var(--bg) 84svh); }
+}
+.footer__big { font-size: clamp(28px, 12.2vw, 220px); }
+.footer__brand { min-width: 0; }
+.footer__brand > div { min-width: 0; }
+@media (max-width: 300px) { .nav__brand span { display: none; } .footer__brand { flex-direction: column; align-items: flex-start; } }

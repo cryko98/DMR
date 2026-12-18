@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Knewave&family=Manrope:wght@400;500;600;700&family=Unbounded:wght@400;600;800;900&display=swap" rel="stylesheet">
-<link rel="preload" as="image" href="assets/hero.webp">
+<link rel="preload" as="image" href="assets/hero.webp" media="(min-width: 901px)">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -130,7 +130,7 @@
 
     <div class="signal__grid">
       <figure class="frame reveal">
-        <img src="assets/roll.webp" alt="Silhouette of a man in a power wheelchair, a beam of light rising from his head into a neural network sky" loading="lazy">
+        <img src="assets/roll.webp" srcset="assets/roll-sm.webp 900w, assets/roll.webp 1800w" sizes="(max-width: 1020px) 100vw, 55vw" alt="Silhouette of a man in a power wheelchair, a beam of light rising from his head into a neural network sky" loading="lazy">
         <figcaption><span>REC ●</span><span>SUBJECT: Z. McMANUS — TEXAS, USA</span></figcaption>
         <i class="frame__c frame__c--tl"></i><i class="frame__c frame__c--tr"></i><i class="frame__c frame__c--bl"></i><i class="frame__c frame__c--br"></i>
       </figure>
@@ -154,7 +154,7 @@
 
 <!-- ============ 02 DECODE ============ -->
 <section class="sec decode" id="decode">
-  <div class="decode__bg"><img src="assets/mind.webp" alt="" loading="lazy"></div>
+  <div class="decode__bg"><img src="assets/mind.webp" srcset="assets/mind-sm.webp 900w, assets/mind.webp 1800w" sizes="(max-width: 1020px) 100vw, 60vw" alt="" loading="lazy"></div>
   <div class="wrap">
     <header class="sec__head reveal">
       <span class="sec__no">02 // DECODE</span>
@@ -198,7 +198,7 @@
 
 <!-- ============ STATEMENT ============ -->
 <section class="statement" id="statement">
-  <div class="statement__img"><img src="assets/hands.webp" alt="" loading="lazy"></div>
+  <div class="statement__img"><img src="assets/hands.webp" srcset="assets/hands-sm.webp 900w, assets/hands.webp 1100w" sizes="(max-width: 1020px) 100vw, 46vw" alt="" loading="lazy"></div>
   <div class="wrap">
     <p class="statement__text" id="words">ALS may have taken his hands. It has not taken his ability to create, to dream, or to provide for the people he loves most.</p>
     <span class="statement__sig">— the reason $DMR exists</span>
@@ -207,7 +207,7 @@
 
 <!-- ============ 03 WHY ============ -->
 <section class="why" id="why">
-  <div class="why__img" id="whyImg"><img src="assets/family.webp" alt="A man in a power wheelchair with his wife and two children, watching a sunrise" loading="lazy"></div>
+  <div class="why__img" id="whyImg"><picture><source media="(max-aspect-ratio: 4/5)" srcset="assets/family-tall.webp"><source media="(max-width: 900px)" srcset="assets/family-sm.webp"><img src="assets/family.webp" alt="A man in a power wheelchair with his wife and two children, watching a sunrise" loading="lazy"></picture></div>
   <div class="why__shade"></div>
   <div class="wrap why__wrap">
     <header class="sec__head reveal">
@@ -245,7 +245,7 @@
 <section class="sec token" id="token">
   <div class="wrap token__grid">
     <div class="token__chip reveal">
-      <img src="assets/chip.webp" alt="A coin-sized brain-computer implant with glowing electrode threads" loading="lazy">
+      <img src="assets/chip.webp" srcset="assets/chip-sm.webp 900w, assets/chip.webp 1100w" sizes="(max-width: 1020px) 90vw, 40vw" alt="A coin-sized brain-computer implant with glowing electrode threads" loading="lazy">
       <div class="token__pulse"></div>
     </div>
     <div>
