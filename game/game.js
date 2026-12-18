@@ -950,7 +950,7 @@ async function shareCard() {
   let copied = true; try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); } catch (e) { copied = false; saveCard(); }
   const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   $('#pasteTitle').textContent = copied ? '✓ CARD COPIED' : '✓ CARD SAVED';
-  $('#pasteHow').innerHTML = copied ? `When the post opens, click into it and press <kbd>${mac ? '⌘' : 'Ctrl'}</kbd><i>+</i><kbd>V</kbd> to paste the card.` : 'When the post opens, attach <b>last-man-rolln.png</b> from your downloads.';
+  $('#pasteHow').innerHTML = copied ? (G.mode === 'link' ? 'When the post opens, paste the card into the tweet.' : `When the post opens, click into it and press <kbd>${mac ? '⌘' : 'Ctrl'}</kbd><i>+</i><kbd>V</kbd> to paste the card.`) : 'When the post opens, attach <b>last-man-rolln.png</b> from your downloads.';
   $('#btnOpenX').href = 'https://x.com/intent/post?text=' + encodeURIComponent(shareText()) + '&url=' + encodeURIComponent('https://' + SITE);
   box.hidden = false; $('#btnShare').textContent = copied ? 'Copy card again' : 'Share on X'; box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
