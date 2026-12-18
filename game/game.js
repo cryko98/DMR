@@ -185,6 +185,7 @@ function castBots(o, d, max) {
 function coverFrom(b, e) {
   let best = null, bd = 34;
   for (const bx of world.boxes) { const hw = (bx.maxX - bx.minX) / 2, hd = (bx.maxZ - bx.minZ) / 2; if (hw < 0.5 || hd < 0.5) continue; const cx = bx.minX + hw, cz = bx.minZ + hd, d = Math.hypot(cx - b.pos.x, cz - b.pos.z); if (d < bd) { bd = d; best = { cx, cz, r: Math.max(hw, hd) + 1.7 }; } }
+  for (const t of world.trees) { if (t.r < 0.45) continue; const d = Math.hypot(t.x - b.pos.x, t.z - b.pos.z) + 5; /* a wall beats a trunk */ if (d < bd) { bd = d; best = { cx: t.x, cz: t.z, r: t.r + 1.6 }; } }
   if (!best) return null; const ax = best.cx - e.pos.x, az = best.cz - e.pos.z, al = Math.hypot(ax, az) || 1; return { x: best.cx + ax / al * best.r, z: best.cz + az / al * best.r };
 }
 function los(a, b) { chest(a, v1); chest(b, v2); const dist = v1.distanceTo(v2); v2.sub(v1).divideScalar(dist); return castWorld(v1, v2, dist) >= dist - 0.01; }
@@ -336,17 +337,19 @@ function clearMatch() {
   corpses.length = 0; for (const b of bots) scene.remove(b.mesh); for (const c of crates) scene.remove(c.mesh); for (const s of shards) scene.remove(s.mesh); for (const r of rings) scene.remove(r.mesh); for (const r of rockets) scene.remove(r.mesh);
   bots = []; crates = []; shards = []; rings = []; rockets = []; hud.feed.innerHTML = '';
 }
-function addShard(pos) { const m = makeShard(); m.position.copy(pos); scene.add(m); shards.push({ mesh: m, pos: m.position, alive: true, y0: pos.y }); }
+/* a coin hangs high enough that its glow ring never cuts into the slope under it */
+function coinY(x, z) { let h = world.surf(x, z); for (let i = 0; i < 8; i++) h = Math.max(h, world.surf(x + Math.cos(i * 0.785) * 2.1, z + Math.sin(i * 0.785) * 2.1)); return h + 2.75; }
+function addShard(pos) { pos.y = coinY(pos.x, pos.z); const m = makeShard(); m.position.copy(pos); scene.add(m); shards.push({ mesh: m, pos: m.position, alive: true, y0: pos.y }); }
 function newMatch() {
   clearMatch();
   BOT_NAMES.forEach((name, i) => {
     const def = RIVALS[i % RIVALS.length], mesh = makeRival(def), pos = landSpot(20, 185);
     mesh.position.copy(pos); scene.add(mesh);
-    bots.push({ name, def, mesh, pos: mesh.position, yaw: Math.random() * 6.28, hp: 100, alive: true, goal: pos.clone(), goalT: 0, enemy: null, think: Math.random() * 0.5, fireCd: 1 + Math.random(), strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 0, barT: 0, ph: Math.random() * 6, acc: rand(0.75, 1.15) });
+    bots.push({ name, def, mesh, pos: mesh.position, yaw: Math.random() * 6.28, hp: DF.hp, maxHp: DF.hp, alive: true, goal: pos.clone(), goalT: 0, enemy: null, think: Math.random() * 0.5, fireCd: 1 + Math.random(), strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 0, barT: 0, ph: Math.random() * 6, acc: rand(0.75, 1.15) });
   });
   const types = ['rocket', 'shield', 'heal', 'shield', 'rocket'];
-  for (let i = 0; i < 26; i++) { const pos = i < 4 ? landSpot(8, 40) : i < 14 ? siteSpot(SITES[1 + (i % (SITES.length - 1))]) : landSpot(50, 195), m = makeCrate(); m.position.copy(pos).setY(pos.y + 0.75); scene.add(m); crates.push({ mesh: m, pos: m.position, type: types[i % types.length], alive: true }); }
-  for (let i = 0; i < 14; i++) { const pos = landSpot(10, 190); pos.y += 1.8; addShard(pos); }
+  for (let i = 0; i < 26; i++) { const pos = i < 4 ? landSpot(8, 40) : i < 14 ? siteSpot(SITES[1 + (i % (SITES.length - 1))]) : landSpot(50, 195), m = makeCrate(); m.position.copy(pos).setY(Math.max(world.surf(pos.x, pos.z), world.surf(pos.x + 0.9, pos.z), world.surf(pos.x - 0.9, pos.z), world.surf(pos.x, pos.z + 0.9), world.surf(pos.x, pos.z - 0.9)) + 1); scene.add(m); crates.push({ mesh: m, pos: m.position, type: types[i % types.length], alive: true }); }
+  for (let i = 0; i < 14; i++) { addShard(landSpot(10, 190)); }
   Object.assign(G.zone, { x: 0, z: 0, r: 270, fx: 0, fz: 0, fr: 270, phase: 0, timer: 0, shrinking: false, done: false });
   pickNextZone();
   Object.assign(P, { hp: 100, shield: 0, energy: 1, surge: 0, rockets: 2, kills: 0, grounded: false, fireCd: 0, boostT: 0, alive: true, rocketCd: 0 }); P.vel.set(0, 0, 0);
@@ -395,7 +398,7 @@ function killBot(b, by) {
   feed(by ? by.name : 'THE STORM', b.name, mine);
   if (mine) { P.kills++; P.surge = Math.min(1, P.surge + 0.25); SFX.kill(); banner(`ELIMINATED ${b.name}`, `${aliveCount() - 1} RIVALS LEFT`); }
   else { const d = b.pos.distanceTo(P.pos); if (d < 120) tone('square', 300, 120, 0.2, 0.05 * (1 - d / 120)); }
-  if (Math.random() < 0.5) { v2.copy(b.pos).setY(groundAt(b.pos.x, b.pos.z) + 1.8); addShard(v2); }
+  if (Math.random() < 0.5) { addShard(v2.copy(b.pos)); }
   if (P.alive && inMatch()) { const left = aliveCount(); if (left === 1) win(); else if (left === 2 && G.state === 'play') banner('2 ROLLERS LEFT', 'FINISH IT'); }
 }
 function hurtPlayer(dmg, from) {
@@ -415,12 +418,26 @@ function fireBlaster(lockBot) {
   let hit = null; const end = v2;
   if (lockBot) { chest(lockBot, end); if (Math.random() < 0.85) hit = lockBot; else end.add(v3.set(rand(-2.5, 2.5), rand(-1, 2.5), rand(-2.5, 2.5))); }
   else { const r = aimRay(), tS = castWorld(r.origin, r.direction, 420), c = castBots(r.origin, r.direction, tS); if (c.bot && c.t > 4) { hit = c.bot; end.copy(r.origin).addScaledVector(r.direction, c.t); } else { const as = assistBot(r, tS); if (as) { hit = as; chest(as, end); } else end.copy(r.origin).addScaledVector(r.direction, tS); } }
+  if (lockBot) { v3.copy(end).sub(v1).normalize(); spook(v1, v3, lockBot); } else { const r = aimRay(); spook(r.origin, r.direction); }
   const col = P.hand ? 0xff7be6 : 0x7df6ff; fx.tracer(v1, end, col); SFX.shot();
   if (hit) { fx.burst(end, hit.def.color, 7, 6, 0.3, 6); hitMark(); hurtBot(hit, G.mode === 'mind' ? 13 : 15, P); } else fx.burst(end, 0xffffff, 3, 4, 0.22, 6);
 }
+/* rivals that see a shot coming at them or whistling past throw themselves sideways */
+function spook(o, d, only) {
+  for (const b of bots) {
+    if (!b.alive || (only && b !== only) || (b.dodgeCd || 0) > 0) continue;
+    chest(b, v4).sub(o); const t = v4.dot(d); if (t < 0 || t > 110) continue;
+    const off = Math.sqrt(Math.max(0, v4.lengthSq() - t * t)); if (off > 4) continue;
+    b.barT = Math.max(b.barT, 1.5); if (!b.enemy) { b.enemy = P; b.think = 0.5; }
+    if (Math.random() > DF.dodge) { b.dodgeCd = 0.5; continue; }
+    const side = d.x * v4.z - d.z * v4.x; /* which side of the shot line they are on: jump further that way */
+    b.dodgeT = rand(0.4, 0.75); b.dodgeCd = b.dodgeT + rand(0.5, 1.3) / DF.agile; b.dodgeX = d.z * (side > 0 ? -1 : 1); b.dodgeZ = -d.x * (side > 0 ? -1 : 1);
+    if (Math.abs(side) < 0.4) { const sg = Math.random() < 0.5 ? 1 : -1; b.dodgeX = d.z * sg; b.dodgeZ = -d.x * sg; }
+  }
+}
 function assistBot(r, maxT) {
   let best = null, ba = (G.mode === 'kb' ? 0.02 : 0.034) * DF.assist;
-  for (const b of bots) { if (!b.alive || !b.mesh.visible) continue; chest(b, v4); v4.sub(r.origin); const t = v4.dot(r.direction); if (t < 5 || t > Math.min(maxT, 140)) continue; const off = Math.sqrt(Math.max(0, v4.lengthSq() - t * t)) / t; if (off < ba) { ba = off; best = b; } }
+  for (const b of bots) { if (!b.alive || !b.mesh.visible || b.dodgeT > 0) continue; chest(b, v4); v4.sub(r.origin); const t = v4.dot(r.direction); if (t < 5 || t > Math.min(maxT, 140)) continue; const off = Math.sqrt(Math.max(0, v4.lengthSq() - t * t)) / t; if (off < ba) { ba = off; best = b; } }
   return best;
 }
 function nearestBot(maxD) { let best = null, bd = maxD; for (const b of bots) { if (!b.alive) continue; const d = b.pos.distanceTo(P.pos); if (d < bd) { bd = d; best = b; } } return best; }
@@ -541,7 +558,7 @@ function updateBots(dt) {
       if (fight) {
         /* they only notice what is roughly in front of them, unless it is very close or they were just shot */
         const fxv = Math.sin(b.yaw), fzv = Math.cos(b.yaw), sees = (o, d) => d < 13 || b.barT > 0 || ((o.pos.x - b.pos.x) * fxv + (o.pos.z - b.pos.z) * fzv) / (d || 1) > -0.15;
-        if (P.alive) { const d = b.pos.distanceTo(P.pos); if (d * 0.9 < bd && sees(P, d) && los(b, P)) { bd = d * 0.9; best = P; } }
+        if (P.alive) { const d = b.pos.distanceTo(P.pos); if (d * DF.focus < bd && sees(P, d) && los(b, P)) { bd = d * DF.focus; best = P; } }
         for (const o of bots) { if (o === b || !o.alive) continue; const d = b.pos.distanceTo(o.pos); if (d < bd && sees(o, d) && los(b, o)) { bd = d; best = o; } }
       }
       if (best && best !== b.lastEnemy) { b.fireCd = Math.max(b.fireCd, rand(0.5, 1.2) * DF.react); b.burst = 0; if (b.mode !== 'cover') { b.mode = 'stand'; b.modeT = rand(1.2, 2.8); } }   // reaction time
@@ -549,16 +566,19 @@ function updateBots(dt) {
     }
     if (b.enemy && !b.enemy.alive) b.enemy = null;
     /* behaviour: wander at a walk, stop and watch, stand and trade shots, sidestep, or fall back behind cover when hurt */
-    b.modeT = (b.modeT ?? rand(0, 5)) - dt; b.coverCd = (b.coverCd || 0) - dt;
+    b.modeT = (b.modeT ?? rand(0, 5)) - dt; b.coverCd = (b.coverCd || 0) - dt; b.dodgeCd = (b.dodgeCd || 0) - dt; b.dodgeT = (b.dodgeT || 0) - dt;
+    const dodging = b.dodgeT > 0 && !out, hiding = b.mode === 'cover' && b.modeT > 0;
+    if (hiding && b.hp < b.maxHp) b.hp = Math.min(b.maxHp, b.hp + DF.heal * dt); /* catching their breath behind cover */
     let gx = b.pos.x, gz = b.pos.z, sp = 0, lookYaw = null;
     if (out) { gx = z.x; gz = z.z; sp = 9; b.mode = 'roam'; b.modeT = 0; }
+    else if (dodging) { gx = b.pos.x + b.dodgeX * 8; gz = b.pos.z + b.dodgeZ * 8; sp = 10.5; }
     else if (b.mode === 'cover' && b.modeT > 0) { gx = b.cover.x; gz = b.cover.z; sp = 8.5; if (b.enemy) lookYaw = Math.atan2(b.enemy.pos.x - b.pos.x, b.enemy.pos.z - b.pos.z); }
     else if (b.enemy) {
       const ex = b.enemy.pos.x - b.pos.x, ez = b.enemy.pos.z - b.pos.z, d = Math.hypot(ex, ez) || 1, nx = ex / d, nz = ez / d;
-      if (b.hp < 50 && b.coverCd <= 0) { b.coverCd = 14; const c = coverFrom(b, b.enemy); if (c) { b.mode = 'cover'; b.cover = c; b.modeT = rand(4, 7); } }
-      if (b.mode !== 'stand' && b.mode !== 'move') { b.mode = 'stand'; b.modeT = rand(1.2, 2.8); }
-      if (b.modeT <= 0) { if (b.mode === 'stand') { b.mode = 'move'; b.modeT = rand(0.8, 1.7); b.strafe = Math.random() < 0.5 ? 1 : -1; } else { b.mode = 'stand'; b.modeT = rand(1.6, 3.6); } }
-      if (b.mode === 'move') { const toward = d > 30 ? 1 : d < 10 ? -1 : 0; gx = b.pos.x + nx * toward * 8 - nz * b.strafe * 6; gz = b.pos.z + nz * toward * 8 + nx * b.strafe * 6; sp = 5.5; }
+      if (b.hp < DF.coverHp * b.maxHp / 100 && b.coverCd <= 0) { b.coverCd = DF.coverCd; const c = coverFrom(b, b.enemy); if (c) { b.mode = 'cover'; b.cover = c; b.modeT = rand(4, 7); } }
+      if (b.mode !== 'stand' && b.mode !== 'move' && !(b.mode === 'cover' && b.modeT > 0)) { b.mode = 'stand'; b.modeT = rand(1.2, 2.8); }
+      if (b.modeT <= 0) { if (b.mode === 'stand') { b.mode = 'move'; b.modeT = rand(0.8, 1.7) * DF.agile; b.strafe = Math.random() < 0.5 ? 1 : -1; } else { b.mode = 'stand'; b.modeT = rand(1.6, 3.6) / DF.agile; } }
+      if (b.mode === 'move') { const toward = d > 30 ? 1 : d < 10 ? -1 : 0; gx = b.pos.x + nx * toward * 8 - nz * b.strafe * 6; gz = b.pos.z + nz * toward * 8 + nx * b.strafe * 6; sp = 5.5 * DF.agile; }
       else if (d > 42) { gx = b.pos.x + nx * 8; gz = b.pos.z + nz * 8; sp = 6; }
     } else {
       if (b.mode !== 'roam' && b.mode !== 'hold') b.modeT = 0;
@@ -571,8 +591,8 @@ function updateBots(dt) {
     }
     const mxv = gx - b.pos.x, mzv = gz - b.pos.z, ml = Math.hypot(mxv, mzv);
     /* they speed up, slow down and turn like a body with weight, not instantly */
-    const want = ml > 0.5 ? Math.min(sp, ml * 3) : 0; b.spd = b.spd || 0; b.spd += clamp(want - b.spd, -16 * dt, 9 * dt);
-    if (ml > 0.5 && sp > 0) b.mvYaw = angLerp(b.mvYaw ?? Math.atan2(mxv, mzv), Math.atan2(mxv, mzv), Math.min(1, dt * 6));
+    const want = ml > 0.5 ? Math.min(sp, ml * 3) : 0; b.spd = b.spd || 0; b.spd += clamp(want - b.spd, -16 * dt, (dodging ? 60 : 9) * dt);
+    if (ml > 0.5 && sp > 0) b.mvYaw = angLerp(b.mvYaw ?? Math.atan2(mxv, mzv), Math.atan2(mxv, mzv), dodging ? 1 : Math.min(1, dt * 6));
     if (b.spd > 0.05) {
       const ox = b.pos.x, oz = b.pos.z; b.pos.x += Math.sin(b.mvYaw) * b.spd * dt; b.pos.z += Math.cos(b.mvYaw) * b.spd * dt; pushOut(b.pos, 1.1);
       if (heightAt(b.pos.x, b.pos.z) < 0.4 && !out) { b.pos.x = ox; b.pos.z = oz; b.modeT = 0; b.strafe *= -1; b.spd = 0; }
@@ -587,7 +607,7 @@ function updateBots(dt) {
       const e = b.enemy, d = b.pos.distanceTo(e.pos); if (!(b.burst > 0)) b.burst = 2 + Math.floor(Math.random() * 3); b.burst--; b.fireCd = b.burst > 0 ? rand(0.2, 0.32) : rand(1.4, 2.8) * DF.pause;
       if (d < 56) {
         let ch = clamp(0.6 - d / 90, 0.1, 0.5) * b.acc; if (e.isPlayer) { ch *= 0.72 * DF.acc; if (P.vel.lengthSq() > 250) ch *= 0.6; if (!P.grounded) ch *= 0.7; }
-        b.mesh.userData.shoot(); b.mesh.userData.muzzle.getWorldPosition(v1); chest(e, v2); const hit = Math.random() < ch * (crouch ? 1.15 : moving ? 0.7 : 1);
+        b.mesh.userData.shoot(); b.mesh.userData.muzzle.getWorldPosition(v1); chest(e, v2); const hit = Math.random() < ch * (crouch ? 1.15 : dodging ? 0.4 : moving ? 0.7 : 1);
         if (!hit) v2.add(v3.set(rand(-2.6, 2.6), rand(-0.6, 2.8), rand(-2.6, 2.6)));
         fx.tracer(v1, v2, b.def.color);
         const dp = b.pos.distanceTo(P.pos); if (dp < 80) SFX.botShot(1 - dp / 80);
@@ -595,7 +615,7 @@ function updateBots(dt) {
       }
     }
     if (dz > z.r) { b.hp -= PHASES[Math.min(z.phase, PHASES.length - 1)].dps * dt; if (b.hp <= 0) { killBot(b, null); continue; } }
-    const [bg, fg] = b.mesh.userData.bar; b.barT -= dt; bg.visible = fg.visible = b.barT > 0; if (b.barT > 0) fg.scale.x = 1.8 * clamp(b.hp / 100, 0, 1);
+    const [bg, fg] = b.mesh.userData.bar; b.barT -= dt; bg.visible = fg.visible = b.barT > 0; if (b.barT > 0) fg.scale.x = 1.8 * clamp(b.hp / b.maxHp, 0, 1);
   }
 }
 
@@ -708,9 +728,9 @@ function updateReticle() {
 const ui = { menu: $('#menu'), pause: $('#pause'), end: $('#end'), hud: $('#hud'), play: $('#btnPlay'), note: $('#loadNote') };
 /* difficulty: how well rivals see, react and shoot, and how forgiving the game is to you */
 const DIFFS = {
-  easy:   { acc: 0.55, dmg: 5,  react: 1.7, pause: 1.5, sight: 32, regen: 80, regenWait: 4, assist: 1.6 },
-  normal: { acc: 1,    dmg: 8,  react: 1,   pause: 1,   sight: 42, regen: 50, regenWait: 6, assist: 1 },
-  hard:   { acc: 1.4,  dmg: 11, react: 0.5, pause: 0.6, sight: 54, regen: 25, regenWait: 9, assist: 0.6 },
+  easy:   { acc: 0.55, dmg: 5,  react: 1.7, pause: 1.5, sight: 32, regen: 80, regenWait: 4, assist: 1.6, dodge: 0.2, coverHp: 35, coverCd: 16, hp: 100, heal: 0, focus: 1.1, agile: 0.8 },
+  normal: { acc: 1,    dmg: 8,  react: 1,   pause: 1,   sight: 42, regen: 50, regenWait: 6, assist: 1, dodge: 0.55, coverHp: 55, coverCd: 11, hp: 100, heal: 3, focus: 0.9, agile: 1 },
+  hard:   { acc: 1.6,  dmg: 13, react: 0.4, pause: 0.5, sight: 60, regen: 25, regenWait: 9, assist: 0.6, dodge: 0.92, coverHp: 80, coverCd: 6, hp: 130, heal: 7, focus: 0.6, agile: 1.35 },
 };
 let DF = DIFFS.normal;
 function setDiff(d) { if (!DIFFS[d]) d = 'normal'; G.diff = d; DF = DIFFS[d]; for (const b of document.querySelectorAll('.diff')) b.setAttribute('aria-checked', b.dataset.diff === d); }
@@ -778,4 +798,4 @@ function tick(dt) {
 requestAnimationFrame(frame);
 
 /* test / debug hook (no gameplay effect) */
-window.__dmr = { press, release, latch, BIND, renderer, scene, camera, world, post: (v) => { if (v === false) { composerKeep = composer || composerKeep; composer = null; } else if (composerKeep) composer = composerKeep; }, G, P, get bots() { return bots; }, start, setMode, doDrop, doRocket, doSurge, win, lose: () => lose(null), tick, keys, fire: (v) => { fireHeld = v; }, get crates() { return crates; }, cursor: (x, y) => { mx = x; my = y; }, hurtBot, setDiff, render: () => renderer.render(scene, camera) };
+window.__dmr = { press, release, latch, BIND, renderer, scene, camera, world, post: (v) => { if (v === false) { composerKeep = composer || composerKeep; composer = null; } else if (composerKeep) composer = composerKeep; }, G, P, get bots() { return bots; }, start, setMode, doDrop, doRocket, doSurge, win, lose: () => lose(null), tick, keys, fire: (v) => { fireHeld = v; }, fireAt: fireBlaster, get crates() { return crates; }, cursor: (x, y) => { mx = x; my = y; }, hurtBot, setDiff, render: () => renderer.render(scene, camera) };

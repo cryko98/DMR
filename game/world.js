@@ -230,6 +230,7 @@ export function buildWorld(scene, opts = {}) {
     const a = heightAt(X, Z), b = heightAt(X, Z + cs), c2 = heightAt(X + cs, Z + cs), d = heightAt(X + cs, Z);
     return Math.max(u + v <= 1 ? a + (d - a) * u + (b - a) * v : c2 + (b - c2) * (1 - u) + (d - c2) * (1 - v), WATER_Y + 0.15);
   };
+  world.surf = (x, z) => Math.max(meshH(x, z), groundAt(x, z));
   for (const coarse of PATHS) {
     /* resample finely so the ribbon follows every terrain facet instead of cutting under it */
     const pts = []; for (let i = 0; i < coarse.length - 1; i++) { const a = coarse[i], b = coarse[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 1.1)); for (let k = 0; k < n; k++) pts.push({ x: a.x + (b.x - a.x) * k / n, z: a.z + (b.z - a.z) * k / n }); } pts.push(coarse[coarse.length - 1]);
@@ -356,8 +357,11 @@ export function buildWorld(scene, opts = {}) {
     g.strokeStyle = '#ff2bd6'; g.lineWidth = 6; g.strokeRect(5, 5, 118, 118);
   });
   const mkPad = (x, z) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.3, 4.5), [0, 0, 1, 0, 0, 0].map(i => i ? new THREE.MeshBasicMaterial({ map: padTex }) : new THREE.MeshLambertMaterial({ color: 0x12121c })));
-    m.position.set(x, groundAt(x, z) + 0.16, z); scene.add(m); world.pads.push({ x, z, mesh: m, cd: 0 });
+    const m = new THREE.Mesh(new THREE.BoxGeometry(4.5, 1.2, 4.5).translate(0, -0.45, 0), [0, 0, 1, 0, 0, 0].map(i => i ? new THREE.MeshBasicMaterial({ map: padTex }) : new THREE.MeshLambertMaterial({ color: 0x12121c })));
+    /* lean the pad with the slope and lift it until no part of the ground pokes through its top */
+    const H = 2.25, sx = (world.surf(x + H, z) - world.surf(x - H, z)) / (2 * H), sz = (world.surf(x, z + H) - world.surf(x, z - H)) / (2 * H);
+    let y = -1e9; for (let i = -2; i <= 2; i++) for (let k = -2; k <= 2; k++) { const dx = i * H / 2, dz = k * H / 2; y = Math.max(y, world.surf(x + dx, z + dz) - sx * dx - sz * dz); }
+    m.position.set(x, y + 0.1, z); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-sx, 1, -sz).normalize()); scene.add(m); world.pads.push({ x, z, mesh: m, cd: 0 });
   };
   mkPad(10, 43); mkPad(-10, -43); mkPad(43, -10); mkPad(-43, 10);
   SITES.forEach((o) => { if (!o.main) mkPad(o.x + Math.sin(o.rot) * 25 + Math.cos(o.rot) * 10, o.z + Math.cos(o.rot) * 25 - Math.sin(o.rot) * 10); });

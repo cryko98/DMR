@@ -205,7 +205,7 @@ export function makeShard() {
   const edge = new THREE.Mesh(new THREE.CylinderGeometry(R, R, T, 48, 1, true).rotateX(Math.PI / 2), edgeM);
   const rim = new THREE.Mesh(new THREE.TorusGeometry(R - 0.03, 0.06, 10, 48), edgeM); const rim2 = rim.clone(); rim.position.z = T / 2; rim2.position.z = -T / 2;
   const f1 = new THREE.Mesh(new THREE.CircleGeometry(R, 48), faceM); f1.position.z = T / 2; const f2 = new THREE.Mesh(new THREE.CircleGeometry(R, 48), faceM); f2.position.z = -T / 2; f2.rotation.y = Math.PI;
-  const halo = new THREE.Mesh(new THREE.RingGeometry(R * 1.15, R * 1.75, 40), ADD(0xffc93a, 0.28)); halo.material.side = THREE.DoubleSide;
+  const halo = new THREE.Mesh(new THREE.RingGeometry(R * 1.12, R * 1.4, 40), ADD(0xffc93a, 0.28)); halo.material.side = THREE.DoubleSide;
   g.add(edge, rim, rim2, f1, f2, halo); for (const m of [edge, rim, f1, f2]) m.castShadow = true;
   g.scale.setScalar(1.45); g.userData.ring = new THREE.Object3D();
   return g;
