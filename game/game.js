@@ -233,14 +233,17 @@ const DEF_BINDS = { fire: ['Mouse0', 'Pad7'], aim: ['Mouse2', 'Pad6'], fwd: ['Ke
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } } };
 const BIND = {}; { const saved = store.get('dmr.binds') || {}; for (const [k] of ACTIONS) BIND[k] = Array.isArray(saved[k]) ? saved[k].filter((c) => typeof c === 'string') : DEF_BINDS[k].slice(); }
 let SENS = clamp(+store.get('dmr.sens') || 1, 0.3, 2.5), capture = null, swallowClick = false;
-const latch = { f: 0, boost: false };
+const latch = { f: 0, boost: false, t: 0, fresh: false };
+/* Neuralink mode: the right click (whatever is bound to Aim) rolls the chair instead of zooming */
+const isLink = () => G.mode === 'link', rollCode = (code) => bound('fwd', code) || bound('aim', code);
+const actLabel = (k, label) => isLink() && k === 'aim' ? 'Roll forward / stop' : label;
 const down = (act) => BIND[act].some((c) => keys[c]), bound = (act, code) => BIND[act].includes(code);
-const adsOn = () => G.state === 'play' && G.mode !== 'mind' && down('aim');
+const adsOn = () => G.state === 'play' && G.mode === 'kb' && down('aim');
 const codeName = (c) => !c ? '—' : c === 'Mouse0' ? 'LMB' : c === 'Mouse2' ? 'RMB' : c === 'Mouse1' ? 'MMB' : c.startsWith('Mouse') ? 'M' + (+c.slice(5) + 1) : c.startsWith('Pad') ? 'PAD ' + c.slice(3) : c.replace(/^Key|^Digit/, '').replace('ShiftLeft', 'Shift').replace('ShiftRight', 'R Shift').replace('ControlLeft', 'Ctrl').replace('AltLeft', 'Alt').replace('ArrowUp', '↑').replace('ArrowDown', '↓').replace('ArrowLeft', '←').replace('ArrowRight', '→');
-const keyHelp = () => ACTIONS.map(([k, label]) => `<div>${label.toLowerCase()}<b>${codeName(BIND[k].find((c) => !c.startsWith('Pad')) || BIND[k][0])}</b></div>`).join('');
+const keyHelp = () => ACTIONS.map(([k, label]) => `<div>${actLabel(k, label).toLowerCase()}<b>${codeName(BIND[k].find((c) => !c.startsWith('Pad')) || BIND[k][0])}</b></div>`).join('');
 function renderBinds() {
   const list = document.getElementById('bindList'); if (!list) return;
-  list.innerHTML = ACTIONS.map(([k, label]) => `<button type="button" class="bind${capture === k ? ' is-wait' : ''}" data-a="${k}"><span>${label}</span><b>${capture === k ? 'press…' : BIND[k].map(codeName).join(' / ') || '—'}</b></button>`).join('');
+  list.innerHTML = ACTIONS.map(([k, label]) => `<button type="button" class="bind${capture === k ? ' is-wait' : ''}" data-a="${k}"><span>${actLabel(k, label)}</span><b>${capture === k ? 'press…' : BIND[k].map(codeName).join(' / ') || '—'}</b></button>`).join('');
   if (hud.keys && G.mode !== 'mind') hud.keys.innerHTML = keyHelp();
 }
 function assign(code) { /* one input drives one action: take it away from whatever had it */
@@ -254,14 +257,17 @@ function press(code) {
   if (inMatch()) {
     if (bound('surge', code)) doSurge(); if (bound('rocket', code)) doRocket();
     if (G.mode === 'link') { /* one tap starts rolling, the next one stops: no key has to be held */
-      if (bound('fwd', code)) latch.f = latch.f === 1 ? 0 : 1;
+      if (rollCode(code)) { latch.fresh = latch.f !== 1; latch.f = latch.fresh ? 1 : 0; latch.t = performance.now(); }
       if (bound('back', code)) latch.f = latch.f === 1 ? 0 : latch.f === -1 ? 0 : -1;
       if (bound('boost', code)) latch.boost = !latch.boost;
     }
   }
   if (bound('pause', code)) { if (G.state === 'paused') resume(); else if (inMatch()) pause(); }
 }
-function release(code) { keys[code] = false; }
+function release(code) {
+  keys[code] = false; /* a click toggles rolling; holding the button rolls only while it is held */
+  if (isLink() && latch.fresh && latch.f === 1 && rollCode(code) && performance.now() - latch.t > 380) latch.f = 0;
+}
 const pad = { lx: 0, ly: 0, prev: [] };
 function pollPad(dt) {
   const gp = navigator.getGamepads ? Array.from(navigator.getGamepads()).find((p) => p && p.connected) : null;
@@ -518,7 +524,7 @@ function updateDrop(dt) {
     for (const r of rings) scene.remove(r.mesh); rings = [];
     fx.wave(P.pos, 0xffffff, 9, 0.5); fx.burst(P.pos, 0xd8d2c0, 50, 10, 0.7, 8); SFX.land(); G.shake = 0.6;
     banner('ROLL OUT', `${bots.filter((b) => b.alive).length} RIVALS · LAST ONE ROLLING WINS`);
-    prompt(G.mode === 'mind' ? 'DRAG LEFT / RIGHT = TURN · UP = ROLL · BOTTOM = REST<small>point at a rival to fire · tap the buttons to boost, launch, surge</small>' : G.mode === 'link' ? 'TAP FORWARD ONCE TO ROLL · TAP AGAIN TO STOP<small>cursor aims · left click fires · right click zooms</small>' : '');
+    prompt(G.mode === 'mind' ? 'DRAG LEFT / RIGHT = TURN · UP = ROLL · BOTTOM = REST<small>point at a rival to fire · tap the buttons to boost, launch, surge</small>' : G.mode === 'link' ? 'RIGHT CLICK TO ROLL FORWARD · RIGHT CLICK AGAIN TO STOP<small>cursor aims and steers · left click fires</small>' : '');
   }
 }
 
@@ -709,8 +715,8 @@ const DIFFS = {
 };
 let DF = DIFFS.normal;
 function setDiff(d) { if (!DIFFS[d]) d = 'normal'; G.diff = d; DF = DIFFS[d]; for (const b of document.querySelectorAll('.diff')) b.setAttribute('aria-checked', b.dataset.diff === d); }
-function setMode(m) { G.mode = m; for (const b of document.querySelectorAll('.mode')) b.setAttribute('aria-checked', b.dataset.mode === m); document.body.classList.toggle('mind', m === 'mind'); hud.mindbar.hidden = m !== 'mind'; hud.keys.innerHTML = m !== 'mind' ? keyHelp() : ''; if (ui.note && !isTouch && !playBtn.disabled) ui.note.textContent = MODE_NOTE[m] || ''; }
-const MODE_NOTE = { link: 'Neuralink mode: movement is one tap to start, one tap to stop, so no gesture has to be held.', kb: 'Hold the keys to move. Everything can be remapped under Controls.' };
+function setMode(m) { G.mode = m; renderBinds(); for (const b of document.querySelectorAll('.mode')) b.setAttribute('aria-checked', b.dataset.mode === m); document.body.classList.toggle('mind', m === 'mind'); hud.mindbar.hidden = m !== 'mind'; hud.keys.innerHTML = m !== 'mind' ? keyHelp() : ''; if (ui.note && !isTouch && !playBtn.disabled) ui.note.textContent = MODE_NOTE[m] || ''; }
+const MODE_NOTE = { link: 'Neuralink mode: right click rolls forward, right click again stops. The cursor steers, left click fires.', kb: 'Hold the keys to move. Everything can be remapped under Controls.' };
 function start() {
   audioInit(); ui.menu.hidden = true; ui.end.hidden = true; ui.pause.hidden = true; ui.hud.hidden = false; document.body.classList.add('playing');
   setMode(G.mode); latch.f = 0; latch.boost = false; capture = null; newMatch(); if (G.mode !== 'mind' && !isTouch) grabPointer();
