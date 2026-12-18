@@ -509,3 +509,8 @@ h2, h3, p, .big, .statement__text { overflow-wrap: break-word; }
   .ca--step .ca__copy { margin-left: auto; }
   .buy__cta .btn { flex: 1 1 100%; }
 }
+
+/* ---------- play button ---------- */
+.btn--play { background: #ffd23a; color: #0a0612; border-color: #ffd23a; box-shadow: 0 0 26px rgba(255,210,58,.35); }
+.btn--play:hover { background: #ffe17a; border-color: #ffe17a; color: #0a0612; }
+@media (max-width: 600px) { .nav .btn--play { padding-inline: 12px; } }

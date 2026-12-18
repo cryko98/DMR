@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Last Man Rolln — the $DMR game</title>
+<meta name="description" content="A 3D battle royale starring DeadManRolln. Playable with keyboard and mouse, or with nothing but a cursor.">
+<meta name="theme-color" content="#05030d">
+<link rel="icon" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Knewave&family=Manrope:wght@400;500;600;700&family=Unbounded:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="game/game.css">
+<script type="importmap">{ "imports": { "three": "./game/vendor/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- HUD -->
+<div id="hud" hidden>
+  <div class="h-top">
+    <div class="h-alive"><b id="hAlive">23</b><span>ROLLERS LEFT</span></div>
+    <div class="h-kills"><b id="hKills">0</b><span>ELIMS</span></div>
+    <div class="h-storm" id="hStorm">STORM CLOSES IN 0:35</div>
+  </div>
+  <canvas id="mini" width="170" height="170"></canvas>
+  <ul id="feed"></ul>
+  <div id="banner"></div>
+  <div class="h-bottom">
+    <div class="bars">
+      <div class="bar bar--sh"><i id="bSh"></i><span id="tSh">0</span></div>
+      <div class="bar bar--hp"><i id="bHp"></i><span id="tHp">100</span></div>
+    </div>
+    <div class="meters">
+      <div class="meter meter--boost"><label>BOOST</label><div><i id="bBoost"></i></div></div>
+      <div class="meter meter--surge" id="mSurge"><label>NEURAL SURGE</label><div><i id="bSurge"></i></div></div>
+    </div>
+    <div class="ammo"><b id="hRockets">2</b><span>ROCKETS</span></div>
+  </div>
+  <div id="mindbar" hidden>
+    <button data-act="boost"><b>BOOST</b><small>hover</small></button>
+    <button data-act="rocket"><b>ROCKET</b><small>hover</small></button>
+    <button data-act="surge"><b>SURGE</b><small>hover</small></button>
+    <button data-act="pause"><b>II</b><small>pause</small></button>
+  </div>
+  <div id="keys"></div>
+  <div id="ret"><i></i></div>
+  <div id="lock" hidden></div>
+  <div id="dir"><i></i></div>
+  <div id="hurt"></div>
+  <div id="stormfx"></div>
+  <div id="prompt" hidden></div>
+</div>
+
+<!-- MENU -->
+<section class="ov" id="menu">
+  <a class="ov__back" href="index.html">← back to $DMR</a>
+  <div class="ov__in">
+    <p class="kicker">NEURAL LINK // GAME MODE</p>
+    <h1><span>LAST MAN</span><em>Rolln</em></h1>
+    <p class="sub">One island. Twenty-two market villains. One rocket chair. Drop in, outrun the storm, be the last one rolling.</p>
+    <div class="modes" role="radiogroup" aria-label="Controls">
+      <button class="mode" data-mode="link" role="radio">
+        <b>NEURALINK MODE</b>
+        <span>Plays the way a Link plays a shooter. The cursor you move by thought is the mouse, imagined clicks fire and zoom, and every other imagined gesture is a key you map below.</span>
+        <small>cursor = aim · left click = fire · right click = zoom · one tap rolls, next tap stops</small>
+      </button>
+      <button class="mode" data-mode="kb" role="radio">
+        <b>KEYBOARD + MOUSE</b>
+        <span>Classic shooter controls for everyone else.</span>
+        <small>hold W A S D · mouse aim · left click fire · right click zoom · Shift boost · Space jump</small>
+      </button>
+    </div>
+    <details class="binds" id="binds">
+      <summary>Controls <i>click an action, then press the key, mouse button or controller button for it</i></summary>
+      <div class="binds__list" id="bindList"></div>
+      <div class="binds__row"><label for="sens">Aim sensitivity</label><input type="range" id="sens" min="0.3" max="2.5" step="0.05" value="1"><button type="button" class="binds__reset" id="bindReset">Reset</button></div>
+    </details>
+    <button class="go" id="btnPlay">DROP IN</button>
+    <p class="fine" id="loadNote">Loading the island…</p>
+  </div>
+</section>
+
+<!-- PAUSE -->
+<section class="ov ov--dim" id="pause" hidden>
+  <div class="ov__in ov__in--sm">
+    <h2>PAUSED</h2>
+    <button class="go" id="btnResume">RESUME</button>
+    <div class="row">
+      <button class="alt" id="btnRestart">Restart</button>
+      <button class="alt" id="btnSound">Sound: on</button>
+      <a class="alt" href="index.html">Exit</a>
+    </div>
+  </div>
+</section>
+
+<!-- END -->
+<section class="ov ov--dim" id="end" hidden>
+  <div class="ov__in ov__in--sm">
+    <img class="coin" src="assets/logo-512.png" alt="$DMR" width="150" height="150">
+    <p class="kicker" id="endKicker">MATCH OVER</p>
+    <h2 id="endTitle">#1 LAST MAN ROLLN</h2>
+    <div class="stats"><div><b id="eplace">#1</b><span>placed</span></div><div><b id="ekills">0</b><span>elims</span></div><div><b id="etime">0:00</b><span>survived</span></div></div>
+    <button class="go" id="btnAgain">ROLL AGAIN</button>
+    <div class="row">
+      <a class="alt" href="https://pump.fun/coin/63hc4n3M1wjJCie9Ri1t78971Ky51uH3MBkr1dYBpump" target="_blank" rel="noopener">Buy $DMR</a>
+      <a class="alt" href="index.html">Back to site</a>
+    </div>
+  </div>
+</section>
+
+<script type="module" src="game/game.js"></script>
+</body>
+</html>
