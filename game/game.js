@@ -129,11 +129,11 @@ function updateMusic() {
   let vol = 0, cut = 700;
   if (soundOn && musicOn && st !== 'menu') {
     const ph = Math.min(G.zone.phase, 5) / 5;
-    if (st === 'intro') { vol = 0.26; cut = 650; } else if (st === 'drop') { vol = 0.3; cut = 2200; }
-    else if (st === 'play') { vol = 0.24 + ph * 0.1; cut = 5200 + ph * 12000; }
-    else if (st === 'paused') { vol = 0.14; cut = 480; } else { vol = G.won ? 0.34 : 0.16; cut = G.won ? 16000 : 900; }
+    if (st === 'intro') { vol = 0.6; cut = 900; } else if (st === 'drop') { vol = 0.65; cut = 2600; }
+    else if (st === 'play') { vol = 0.6 + ph * 0.2; cut = 7000 + ph * 11000; }
+    else if (st === 'paused') { vol = 0.3; cut = 600; } else { vol = G.won ? 0.8 : 0.35; cut = G.won ? 16000 : 1100; }
   }
-  mus.gM.gain.setTargetAtTime(duel ? 0 : vol, t, live ? 0.6 : 0.3); mus.gD.gain.setTargetAtTime(duel ? Math.max(vol, 0.3) * (st === 'paused' ? 0.4 : 1.15) : 0, t, 0.5);
+  mus.gM.gain.setTargetAtTime(duel ? 0 : vol, t, live ? 0.6 : 0.3); mus.gD.gain.setTargetAtTime(duel ? (st === 'paused' ? 0.3 : 0.85) : 0, t, 0.5);
   mus.lp.frequency.setTargetAtTime(duel && st === 'play' ? 18000 : cut, t, 0.5);
 }
 function toggleMusic() { musicOn = !musicOn; store.set('dmr.music', musicOn); $('#btnMusic').textContent = `Music: ${musicOn ? 'on' : 'off'}`; }
