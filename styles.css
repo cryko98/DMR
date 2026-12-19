@@ -283,6 +283,8 @@ p + p { margin-top: 1em; }
 .footer__links a:hover { color: var(--cy); }
 .footer__legal { margin-top: 24px; font-size: 12.5px; line-height: 1.6; color: #6f6990; max-width: 900px; margin-inline: auto 0; }
 .footer .footer__legal.wrap { margin-inline: auto; }
+.footer__dev { margin-top: 12px; color: #a59fc6; }
+.footer__dev a { color: #1ef2ff; text-decoration: underline; text-underline-offset: 3px; }
 
 .toast { position: fixed; left: 50%; bottom: 30px; transform: translate(-50%, 30px); opacity: 0; z-index: 150; padding: 13px 22px; border-radius: 999px; background: var(--cy); color: var(--bg); font: 700 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; box-shadow: 0 10px 40px -8px var(--cy); transition: opacity .3s, transform .3s; pointer-events: none; }
 .toast.is-on { opacity: 1; transform: translate(-50%, 0); }
