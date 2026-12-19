@@ -40,6 +40,9 @@ button{margin:0;border:0;background:none;padding:0}
 a:focus-visible,button:focus-visible,textarea:focus-visible{outline:3px solid white;outline-offset:3px}
 svg{display:block;flex:none;width:1.5rem;height:1.5rem;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .intro,.social,.copy,.item,.currency,.token,.icon,.name{display:flex;align-items:center}
+.back{display:inline-flex;align-items:center;gap:7px;min-height:40px;margin:0 0 10px;padding:0 14px 0 11px;background:#161720d6;border:1px solid #ffffff35;border-radius:30px;font-weight:700;font-size:.875rem;transition:filter 160ms ease,border-color 160ms ease}
+.back svg{width:17px;height:17px}
+.back:hover{filter:brightness(1.2);border-color:#ffffff64;color:var(--blue)}
 .intro{justify-content:space-between;gap:10px;padding:18px 3px 16px}
 .name{gap:.6rem;flex-wrap:wrap;row-gap:0}
 .name b{font-size:clamp(1.32rem,4.6vw,1.56rem);letter-spacing:-.045em}
@@ -107,6 +110,7 @@ dialog button{padding:12px;width:100%;border-radius:12px;background:var(--blue);
 <body>
 <div class="backdrop" aria-hidden="true"></div>
 <main>
+<a class="back" href="/"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></svg> Back to main page</a>
 <h1><img src="/links/rolln.jpg" alt="DeadMan Rolln" width="1440" height="600" fetchpriority="high"></h1>
 <header class="intro">
 <div class="name"><b>Zach’s links</b><a class="social" href="https://x.com/DeadManRolln" aria-label="Follow Zach on X, @DeadManRolln">@DeadManRolln</a></div>
