@@ -47,6 +47,15 @@ const entOf = (k) => k === NET.id ? P : typeof k === 'number' ? (remotes.get(k) 
 /* online you can play on foot as one of the rivals: same guns, but they jump and cannot fly */
 let alt = null, altSkin = 0;
 const footY = (x, z) => { const q = 0.35; return Math.max(world.surf(x, z), world.surf(x + q, z), world.surf(x - q, z), world.surf(x, z + q), world.surf(x, z - q)); }; /* the drawn ground under both feet */
+/* characters on foot ride a hover board down from the airship and jump off it just above the ground */
+const BOARD_H = 7;
+function makeBoard(color) {
+  const g = new THREE.Group(), deck = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.0, 0.2, 20), new THREE.MeshStandardMaterial({ color: 0x171822, metalness: 0.6, roughness: 0.4 })); deck.position.y = -0.1; deck.castShadow = true;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.07, 6, 28).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color })); ring.position.y = -0.04;
+  const glow = new THREE.Mesh(new THREE.ConeGeometry(0.95, 2.2, 16, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); glow.position.y = -1.3;
+  g.add(deck, ring, glow); g.userData.glow = glow; g.visible = false; return g;
+}
+let board = null, boardT = 0;
 const mySkin = () => G.mode === 'kb' ? (P.skinSel || 0) : 0; /* characters are a Keyboard + Mouse choice: every other control mode plays the chair hero */
 function applySkin() { P.skin = mySkin(); if (P.skin === altSkin) return; if (alt) scene.remove(alt); alt = null; altSkin = P.skin; if (P.skin) { alt = makeRival(RIVALS[P.skin - 1]); alt.userData.human = true; if (alt.userData.glow) alt.userData.glow.visible = false; scene.add(alt); } }
 const puppet = (b) => b.remote || (NET.inMatch && !NET.host);
@@ -537,6 +546,7 @@ function pickNextZone() {
 }
 function doDrop() {
   if (G.state !== 'intro' || G.introT < 0.8) return;
+  P.board = P.skin ? 1 : 0;
   G.state = 'drop'; P.pos.copy(shipS.pos).add(v1.set(0, -3, 0)); P.yaw = Math.atan2(shipS.dir.x, shipS.dir.z); P.pitch = -0.5;
   P.vel.copy(shipS.dir).multiplyScalar(26).setY(3); P.grounded = false;
   /* neon rings: a path from the ship down to the town */
@@ -762,9 +772,11 @@ function updateDrop(dt) {
   const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), k = Math.min(1, dt * 2.2);
   P.vel.x += (sy * 28 - P.vel.x) * k; P.vel.z += (cy * 28 - P.vel.z) * k; P.vel.y += ((dive ? -42 : -17) - P.vel.y) * Math.min(1, dt * 1.6);
   P.pos.addScaledVector(P.vel, dt); pushOut(P.pos, 1.0);
-  v1.set(-sy, 0.5, -cy); v2.copy(P.pos).addScaledVector(v1, 1.4).setY(P.pos.y + 0.6); fx.jet(v2, v1, Math.random() < 0.5 ? 0xffa53a : 0x1ef2ff, 2, 10, 0.4);
+  if (!P.skin) { v1.set(-sy, 0.5, -cy); v2.copy(P.pos).addScaledVector(v1, 1.4).setY(P.pos.y + 0.6); fx.jet(v2, v1, Math.random() < 0.5 ? 0xffa53a : 0x1ef2ff, 2, 10, 0.4); }
+  else if (P.board === 1) { v1.set(0, -1, 0); v2.copy(P.pos).setY(P.pos.y - 0.4); fx.jet(v2, v1, Math.random() < 0.5 ? 0x1ef2ff : 0xff2bd6, 2, 8, 0.35); }
   for (const r of rings) if (r.alive && r.pos.distanceTo(v3.copy(P.pos).setY(P.pos.y + 1.2)) < 6.3) { r.alive = false; scene.remove(r.mesh); P.surge = Math.min(1, P.surge + 0.17); P.shield = Math.min(100, P.shield + 9); fx.wave(r.pos, 0x1ef2ff, 9, 0.5); fx.burst(r.pos, 0xff2bd6, 40, 12, 0.6, 0); SFX.ring(); banner('RING BONUS', '+SHIELD  +NEURAL SURGE'); }
   const g = floorAt(P.pos.x, P.pos.z, P.pos.y);
+  if (P.board === 1 && P.pos.y - g < BOARD_H) { P.board = 2; boardT = 0; P.vel.y = 9; if (board) fx.wave(board.position, 0x1ef2ff, 5, 0.4); } /* jump off: the board flies on by itself */
   if (P.pos.y <= g) {
     P.pos.y = g; P.vel.y = 0; P.grounded = true; G.state = 'play'; G.live = true; G.tip = 9;
     for (const r of rings) scene.remove(r.mesh); rings = [];
@@ -952,6 +964,13 @@ function updateHero(dt) {
   HU.headYaw = G.state === 'menu' ? Math.sin(G.t * 0.7) * 0.3 : 0;
   HU.tick(dt);
   hero.visible = !P.gone && !P.skin;
+  if (P.board && !board) { board = makeBoard(0x1ef2ff); scene.add(board); }
+  if (board) {
+    if (P.board === 1 && G.state === 'drop') { board.visible = true; board.scale.setScalar(1); board.position.copy(P.pos); board.rotation.y = P.yaw; board.rotation.x = 0.12; }
+    else if (P.board === 2 && boardT < 1.1) { boardT += dt; board.visible = true; board.position.x += Math.sin(board.rotation.y) * 22 * dt; board.position.z += Math.cos(board.rotation.y) * 22 * dt; board.position.y += 9 * dt; board.scale.setScalar(Math.max(0.01, 1 - boardT / 1.1)); }
+    else { board.visible = false; if (G.state !== 'drop') P.board = 0; }
+    board.userData.glow.scale.y = 0.8 + Math.random() * 0.4;
+  }
   if (alt) { alt.visible = !P.gone; alt.position.copy(hero.position); if (G.state === 'drop' || G.state === 'play' || G.state === 'paused' || G.state === 'over') alt.position.y = P.grounded ? Math.max(P.pos.y, footY(P.pos.x, P.pos.z)) : P.pos.y; alt.rotation.y = hero.rotation.y; alt.userData.tick(dt, G.state === 'play' ? Math.hypot(P.vel.x, P.vel.z) : 0, false); }
   world.sun.position.set(hero.position.x + 70, hero.position.y + 120, hero.position.z + 50); world.sun.target.position.copy(hero.position);
 }
@@ -1096,7 +1115,9 @@ function netPuppet(b, dt) {
       if (!(b.fl & 4)) for (const w of U.wheels) w.rotation.x += fwd * dt / 0.46;
       const fl = b.fl & 2 ? 1.5 : Math.abs(fwd) > 2 ? 0.45 : 0.15; for (const f of U.flames) { f.scale.z += (fl * (0.8 + Math.random() * 0.4) - f.scale.z) * 0.4; f.visible = f.scale.z > 0.06; }
       for (const m of U.muzzles) { const fm = m.userData.flash.material; if (fm.opacity > 0) fm.opacity = Math.max(0, fm.opacity - dt * 14); } }
-    if (b.body) { b.body.rotation.y = b.yaw; b.body.position.y = b.fl & 12 ? 0 : Math.max(0, footY(b.pos.x, b.pos.z) - b.pos.y); }
+    if (b.body) { b.body.rotation.y = b.yaw; b.body.position.y = b.fl & 12 ? 0 : Math.max(0, footY(b.pos.x, b.pos.z) - b.pos.y);
+      const ride = (b.fl & 10) === 10 && b.pos.y - world.surf(b.pos.x, b.pos.z) > BOARD_H; if (ride && !b.board) { b.board = makeBoard(0xff2bd6); b.mesh.add(b.board); }
+      if (b.board) { b.board.visible = ride; b.board.rotation.y = b.yaw; b.board.userData.glow.scale.y = 0.8 + Math.random() * 0.4; } }
   } else {
     if (b.nx !== undefined) { const dx = b.nx - b.pos.x, dz = b.nz - b.pos.z; if (dx * dx + dz * dz > 400) { b.pos.x = b.nx; b.pos.z = b.nz; } else { const k = Math.min(1, dt * 10); b.pos.x += dx * k; b.pos.z += dz * k; } b.yaw = angLerp(b.yaw, b.nyaw, Math.min(1, dt * 10)); }
     const q = 0.35, gy = Math.max(world.surf(b.pos.x, b.pos.z), world.surf(b.pos.x + q, b.pos.z), world.surf(b.pos.x - q, b.pos.z), world.surf(b.pos.x, b.pos.z + q), world.surf(b.pos.x, b.pos.z - q));
