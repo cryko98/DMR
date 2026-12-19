@@ -271,7 +271,7 @@ const DEF_BINDS = { fire: ['Mouse0', 'Pad7'], aim: ['Mouse2', 'Pad6'], fwd: ['Ke
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } } };
 const BIND = {}; { const saved = store.get('dmr.binds') || {}; for (const [k] of ACTIONS) BIND[k] = Array.isArray(saved[k]) ? saved[k].filter((c) => typeof c === 'string') : DEF_BINDS[k].slice(); }
 let SENS = clamp(+store.get('dmr.sens') || 1, 0.3, 2.5), capture = null, swallowClick = false;
-const latch = { f: 0, boost: false, fire: false };
+const latch = { f: 0, boost: false, fire: false, jump: false, hop: false, flyT: 0, said: '' };
 /* thought HUD (Neuralink mode): shows viewers what is being done by cursor and click alone */
 const TH = { x: 0, y: 0, trail: [], n: 0, k: 0, l: 0, r: 0, sayT: 0, el: null, cv: null };
 function think(text) { const e = document.getElementById('thSay'); if (!e) return; e.textContent = text; e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); TH.sayT = 2.2; }
@@ -280,7 +280,7 @@ function thinkInput(code) {
   const isMouse = code.startsWith('Mouse'); if (code.startsWith('Pad')) return;
   if (isMouse) { TH.n++; if (code === 'Mouse0') TH.l = 1; else TH.r = 1; } else TH.k++;
   const pre = isMouse ? 'CLICK → ' : 'KEY → ';
-  if (rollCode(code)) think(pre + (latch.f === 1 ? 'ROLL FORWARD' : 'STOP')); else if (bound('fire', code)) think(pre + (holdFire() ? (latch.fire ? 'OPEN FIRE' : 'CEASE FIRE') : 'FIRE'));
+  if (flyCode(code) && G.state === 'play') think(pre + latch.said); else if (rollCode(code)) think(pre + (latch.f === 1 ? 'ROLL FORWARD' : 'STOP')); else if (bound('fire', code)) think(pre + (holdFire() ? (latch.fire ? 'OPEN FIRE' : 'CEASE FIRE') : 'FIRE'));
   else if (bound('rocket', code)) think(pre + 'ROCKET'); else if (bound('surge', code)) think(pre + 'NEURAL SURGE'); else if (bound('boost', code)) think(pre + 'BOOST'); else if (bound('jump', code)) think(pre + 'JUMP'); else if (bound('back', code)) think(pre + 'REVERSE');
 }
 function updateThink(dt) {
@@ -300,13 +300,14 @@ function updateThink(dt) {
 document.addEventListener('mousemove', (e) => { TH.x = clamp(TH.x + e.movementX * 0.22, -100, 100); TH.y = clamp(TH.y + e.movementY * 0.22, -46, 46); });
 let HOLDFIRE = !!store.get('dmr.holdfire'); /* one click starts firing, the next one stops */
 const holdFire = () => HOLDFIRE || G.mode === 'link'; /* Neuralink mode always latches: nothing has to be held */
-/* Neuralink mode: the right click (whatever is bound to Aim) rolls the chair instead of zooming */
-const isLink = () => G.mode === 'link', rollCode = (code) => bound('fwd', code) || bound('aim', code);
-const actLabel = (k, label) => isLink() && k === 'aim' ? 'Roll forward / stop' : label;
+/* Neuralink mode: the middle (wheel) click rolls the chair, and the right click (whatever is bound to Aim) flies instead of zooming */
+const isLink = () => G.mode === 'link', rollCode = (code) => bound('fwd', code) || (code === 'Mouse1' && !ACTIONS.some(([k]) => bound(k, code)));
+const flyCode = (code) => bound('aim', code) || bound('jump', code);
+const actLabel = (k, label) => !isLink() ? label : k === 'aim' ? 'Jump · x2 fly' : k === 'fwd' ? 'Roll forward / stop' : label;
 const down = (act) => BIND[act].some((c) => keys[c]), bound = (act, code) => BIND[act].includes(code);
 const adsOn = () => G.state === 'play' && G.mode === 'kb' && down('aim');
 const codeName = (c) => !c ? '—' : c === 'Mouse0' ? 'LMB' : c === 'Mouse2' ? 'RMB' : c === 'Mouse1' ? 'MMB' : c.startsWith('Mouse') ? 'M' + (+c.slice(5) + 1) : c.startsWith('Pad') ? 'PAD ' + c.slice(3) : c.replace(/^Key|^Digit/, '').replace('ShiftLeft', 'Shift').replace('ShiftRight', 'R Shift').replace('ControlLeft', 'Ctrl').replace('AltLeft', 'Alt').replace('ArrowUp', '↑').replace('ArrowDown', '↓').replace('ArrowLeft', '←').replace('ArrowRight', '→');
-const keyHelp = () => ACTIONS.map(([k, label]) => `<div>${actLabel(k, label).toLowerCase()}<b>${codeName(BIND[k].find((c) => !c.startsWith('Pad')) || BIND[k][0])}</b></div>`).join('');
+const keyHelp = () => ACTIONS.map(([k, label]) => `<div>${actLabel(k, label).toLowerCase()}<b>${isLink() && k === 'fwd' && rollCode('Mouse1') ? 'MMB' : codeName(BIND[k].find((c) => !c.startsWith('Pad')) || BIND[k][0])}</b></div>`).join('');
 function renderBinds() {
   const list = document.getElementById('bindList'); if (!list) return;
   list.innerHTML = ACTIONS.map(([k, label]) => `<button type="button" class="bind${capture === k ? ' is-wait' : ''}" data-a="${k}"><span>${actLabel(k, label)}</span><b>${capture === k ? 'press…' : BIND[k].map(codeName).join(' / ') || '—'}</b></button>`).join('');
@@ -327,6 +328,12 @@ function press(code) {
       if (rollCode(code)) latch.f = latch.f === 1 ? 0 : 1; /* a click latches: how long it is held does not matter */
       if (bound('back', code)) latch.f = latch.f === 1 ? 0 : latch.f === -1 ? 0 : -1;
       if (bound('boost', code)) latch.boost = !latch.boost;
+      if (flyCode(code) && G.state === 'play') { /* one click jumps, a second click right after it takes off and keeps flying, and a click while flying lands */
+        const now = performance.now();
+        if (latch.jump) { latch.jump = false; latch.flyT = 0; latch.said = 'LAND'; }
+        else if (now - latch.flyT < 550) { latch.jump = true; latch.flyT = 0; latch.said = 'FLY'; }
+        else { latch.hop = true; latch.flyT = now; latch.said = 'JUMP'; }
+      }
     }
     thinkInput(code);
   }
@@ -351,7 +358,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') toggleSound();
 });
 addEventListener('keyup', (e) => release(e.code));
-addEventListener('mousedown', (e) => { if (capture) { e.preventDefault(); e.stopPropagation(); swallowClick = true; assign('Mouse' + e.button); } else if (e.target === canvas) press('Mouse' + e.button); }, true);
+addEventListener('mousedown', (e) => { if (capture) { e.preventDefault(); e.stopPropagation(); swallowClick = true; assign('Mouse' + e.button); } else if (e.target === canvas) { if (e.button === 1) e.preventDefault(); /* no browser auto-scroll on the wheel click */ press('Mouse' + e.button); } }, true);
 addEventListener('click', (e) => { if (swallowClick) { swallowClick = false; e.preventDefault(); e.stopPropagation(); } }, true);
 addEventListener('mouseup', (e) => release('Mouse' + e.button));
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; fireHeld = false; });
@@ -648,7 +655,8 @@ function updatePlayer(dt) {
   if (mind) { f = rest ? 0 : clamp(0.5 + (0.56 - ny) * 0.55, 0.5, 1); boost = P.boostT > 0; }
   else {
     const link = G.mode === 'link'; if (link && latch.boost && P.energy <= 0.02) latch.boost = false;
-    f = link ? latch.f : (down('fwd') ? 1 : 0) - (down('back') ? 1 : 0); s = (down('right') ? 1 : 0) - (down('left') ? 1 : 0); boost = link ? latch.boost : down('boost'); jump = down('jump');
+    if (link && latch.jump && P.energy <= 0.02 && !P.grounded) { latch.jump = false; think('OUT OF ENERGY → LANDING'); }
+    f = link ? latch.f : (down('fwd') ? 1 : 0) - (down('back') ? 1 : 0); s = (down('right') ? 1 : 0) - (down('left') ? 1 : 0); boost = link ? latch.boost : down('boost'); jump = link ? latch.jump : down('jump');
     if (pad.lx || pad.ly) { f = clamp(f - pad.ly, -1, 1); s = clamp(s + pad.lx, -1, 1); }
   }
   P.boostT = Math.max(0, P.boostT - dt);
@@ -666,8 +674,10 @@ function updatePlayer(dt) {
   if (P.grounded) { /* tyres grip: bleed off sideways slip quickly */ const lat = -P.vel.x * cy + P.vel.z * sy, gk = Math.min(1, dt * (boost ? 3.5 : 9)); P.vel.x += cy * lat * gk; P.vel.z -= sy * lat * gk; }
   if (P.grounded) { /* slopes pull the chair downhill */ const sx = (heightAt(P.pos.x + 1, P.pos.z) - heightAt(P.pos.x - 1, P.pos.z)) * 0.5, sz = (heightAt(P.pos.x, P.pos.z + 1) - heightAt(P.pos.x, P.pos.z - 1)) * 0.5; if (Math.abs(sx) + Math.abs(sz) < 3) { P.vel.x -= sx * 7 * dt; P.vel.z -= sz * 7 * dt; } }
   if (boost) P.energy = Math.max(0, P.energy - dt * 0.26); else P.energy = Math.min(1, P.energy + dt * (P.grounded ? 0.2 : 0.06));
-  if (jump && P.grounded) { P.vel.y = 11.5; P.grounded = false; SFX.pad(); }
-  else if (jump && !P.grounded && P.energy > 0.02) { P.vel.y += 34 * dt; P.energy = Math.max(0, P.energy - dt * 0.3); }
+  const hop = latch.hop; latch.hop = false;
+  if ((jump || hop) && P.grounded) { P.vel.y = 11.5; P.grounded = false; SFX.pad(); }
+  else if (jump && !P.grounded && P.energy > 0.02) { P.vel.y += 34 * dt; P.energy = Math.max(0, P.energy - dt * (G.mode === 'link' ? 0.11 : 0.3)); /* latched flight lasts about nine seconds */
+    if (G.mode === 'link') { /* climb steadily, then hold at roof height instead of shooting off into the sky */ const hgt = P.pos.y - world.surf(P.pos.x, P.pos.z), cap = hgt > 11 ? Math.max(-3, (14 - hgt) * 2) : 9; P.vel.y = Math.min(P.vel.y, cap + 27 * dt); } }
   P.vel.y -= 27 * dt; P.vel.y = Math.max(P.vel.y, -45);
   const wasG = P.grounded;
   P.pos.addScaledVector(P.vel, dt); pushOut(P.pos, 1.0);
@@ -695,7 +705,7 @@ function updateDrop(dt) {
     for (const r of rings) scene.remove(r.mesh); rings = [];
     fx.wave(P.pos, 0xffffff, 9, 0.5); fx.burst(P.pos, 0xd8d2c0, 50, 10, 0.7, 8); SFX.land(); G.shake = 0.6;
     banner('ROLL OUT', `${bots.filter((b) => b.alive).length} RIVALS · LAST ONE ROLLING WINS`);
-    prompt(G.mode === 'mind' ? 'DRAG LEFT / RIGHT = TURN · UP = ROLL · BOTTOM = REST<small>point at a rival to fire · tap the buttons to boost, launch, surge</small>' : G.mode === 'link' ? 'RIGHT CLICK TO ROLL FORWARD · RIGHT CLICK AGAIN TO STOP<small>cursor aims and steers · left click opens fire, left click again stops</small>' : '');
+    prompt(G.mode === 'mind' ? 'DRAG LEFT / RIGHT = TURN · UP = ROLL · BOTTOM = REST<small>point at a rival to fire · tap the buttons to boost, launch, surge</small>' : G.mode === 'link' ? 'WHEEL CLICK = ROLL · LEFT CLICK = FIRE · RIGHT CLICK = JUMP<small>right click twice = fly, right click again = land · roll and fire stay on until the next click</small>' : '');
   }
 }
 
@@ -904,10 +914,10 @@ const DIFFS = {
 let DF = DIFFS.normal;
 function setDiff(d) { if (!DIFFS[d]) d = 'normal'; G.diff = d; DF = DIFFS[d]; for (const b of document.querySelectorAll('.diff')) b.setAttribute('aria-checked', b.dataset.diff === d); }
 function setMode(m) { G.mode = m; renderBinds(); for (const b of document.querySelectorAll('.mode')) b.setAttribute('aria-checked', b.dataset.mode === m); document.body.classList.toggle('mind', m === 'mind'); hud.mindbar.hidden = m !== 'mind'; hud.keys.innerHTML = m !== 'mind' ? keyHelp() : ''; if (ui.note && !isTouch && !playBtn.disabled) ui.note.textContent = MODE_NOTE[m] || ''; }
-const MODE_NOTE = { link: 'Neuralink mode: right click rolls forward, left click opens fire. Click again to stop either one. Nothing has to be held.', kb: 'Hold the keys to move. Everything can be remapped under Controls.' };
+const MODE_NOTE = { link: 'Neuralink mode: wheel click rolls forward, left click opens fire, right click jumps and two right clicks fly. Click again to stop. Nothing has to be held.', kb: 'Hold the keys to move. Everything can be remapped under Controls.' };
 function start() {
   audioInit(); ui.menu.hidden = true; ui.end.hidden = true; $('#pasteBox').hidden = true; $('#btnShare').textContent = 'Share on X'; ui.pause.hidden = true; ui.hud.hidden = false; document.body.classList.add('playing');
-  setMode(G.mode); latch.f = 0; latch.boost = false; latch.fire = false; capture = null; newMatch(); if (G.mode !== 'mind' && !isTouch) grabPointer();
+  setMode(G.mode); latch.f = 0; latch.boost = false; latch.fire = false; latch.jump = false; latch.hop = false; capture = null; newMatch(); if (G.mode !== 'mind' && !isTouch) grabPointer();
 }
 function pause() { if (!inMatch()) return; G.prev = G.state; G.state = 'paused'; ui.pause.hidden = false; fireHeld = false; latch.fire = false; if (document.pointerLockElement) document.exitPointerLock(); document.body.classList.remove('playing'); }
 function resume() { if (G.state !== 'paused') return; G.state = G.prev; ui.pause.hidden = true; document.body.classList.add('playing'); wasLocked = false; if (G.mode !== 'mind' && !isTouch) grabPointer(); }
