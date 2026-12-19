@@ -44,7 +44,7 @@ export class Room {
   /* DeadManRolln (skin 0) is one of a kind: when the host plays him, everyone else is moved to a rival */
   oneHero() {
     const h = this.clients.get(this.host); if (this.phase !== 'lobby' || !h || !h.ready || h.skin !== 0) return;
-    for (const c of this.clients.values()) if (c !== h && c.ready && c.skin === 0) { c.skin = 1; this.all({ t: 'join', id: c.id, name: c.name, mode: c.mode, skin: c.skin, in: c.in }); }
+    for (const c of this.clients.values()) if (c !== h && c.ready && c.skin === 0 && c.mode === 'kb') { c.skin = 1; this.all({ t: 'join', id: c.id, name: c.name, mode: c.mode, skin: c.skin, in: c.in }); }
   }
   pickHost() {
     const cur = this.clients.get(this.host); if (cur && cur.ready && !cur.afk) return;
@@ -68,9 +68,9 @@ export class Room {
     if (Date.now() - this.touched > 60000) this.reg('claim');
     let m; try { m = JSON.parse(data); } catch (e) { return; } if (!m || typeof m !== 'object') return;
     if (m.t === 'hello') {
-      c.name = cleanName(m.name); c.mode = ['link', 'kb', 'touch', 'mind'].includes(m.mode) ? m.mode : 'kb'; c.skin = [1, 2, 3].includes(m.skin) ? m.skin : 0;
+      c.name = cleanName(m.name); c.mode = ['link', 'kb', 'touch', 'mind'].includes(m.mode) ? m.mode : 'kb'; c.skin = c.mode === 'kb' && [1, 2, 3].includes(m.skin) ? m.skin : 0; /* characters are a Keyboard + Mouse choice */
       if (!c.ready) { c.ready = true; if (!this.clients.get(this.host)) this.host = c.id; this.send(c, { t: 'welcome', id: c.id, host: this.host, phase: this.phase, opts: this.opts, name: c.name, players: this.list() }); }
-      { const h = this.clients.get(this.host); if (this.phase === 'lobby' && h && h !== c && h.ready && h.skin === 0 && c.skin === 0) c.skin = 1; }
+      { const h = this.clients.get(this.host); if (this.phase === 'lobby' && h && h !== c && h.ready && h.skin === 0 && c.skin === 0 && c.mode === 'kb') c.skin = 1; }
       this.all({ t: 'join', id: c.id, name: c.name, mode: c.mode, skin: c.skin, in: c.in }); this.pickHost(); this.oneHero(); this.reg('claim'); return;
     }
     if (!c.ready) return;

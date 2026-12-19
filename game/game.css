@@ -279,3 +279,8 @@ body.touchmode #prompt { bottom: 34%; }
 .skin { align-content: start; }
 .skin:disabled { opacity: .4; cursor: not-allowed; border-color: #ffffff1a; }
 .skin:disabled small { color: var(--gold); }
+.skins[hidden], .skins__note[hidden] { display: none; }
+.skins--menu { justify-content: center; margin: 0 auto 18px; max-width: 620px; }
+.skins--menu label { text-align: left; }
+.skins--menu .skin__pic { max-width: 92px; }
+.skins__note { font: 500 10.5px/1.5 var(--mono); color: #8f89b3; }

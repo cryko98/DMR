@@ -97,6 +97,12 @@
       <div class="binds__row"><label for="sens">Aim sensitivity</label><input type="range" id="sens" min="0.3" max="2.5" step="0.05" value="1"><button type="button" class="binds__reset" id="bindReset">Reset</button></div>
       <label class="binds__row binds__check"><input type="checkbox" id="holdFire"><span><b>Click to hold fire</b> · one click starts shooting, the next click stops. Nothing has to be held down.</span></label>
     </details>
+    <div class="online__row skins skins--menu" role="radiogroup" aria-label="Character"><label>CHARACTER</label>
+      <button type="button" class="skin" data-skin="0" role="radio"><span class="skin__pic"></span><b>DEADMANROLLN</b><small>rocket chair · rolls, jumps and flies</small></button>
+      <button type="button" class="skin" data-skin="1" role="radio"><span class="skin__pic"></span><b>BEAR</b><small>on foot · jump only</small></button>
+      <button type="button" class="skin" data-skin="2" role="radio"><span class="skin__pic"></span><b>JEET</b><small>on foot · jump only</small></button>
+      <button type="button" class="skin" data-skin="3" role="radio"><span class="skin__pic"></span><b>RUGGER</b><small>on foot · jump only</small></button>
+    </div>
     <div class="diffs" role="radiogroup" aria-label="Difficulty">
       <span class="diffs__label">DIFFICULTY</span>
       <button class="diff" data-diff="easy" role="radio"><b>ROOKIE</b><small>slow, wild shots · you heal more</small></button>
@@ -114,11 +120,12 @@
       <div class="online__head"><b>PLAY ONLINE</b><span>open rooms · up to 10 players · every control mode plays together</span></div>
       <div class="online__row"><label for="nick">NICKNAME</label><input id="nick" maxlength="16" autocomplete="off" spellcheck="false"><button type="button" class="alt" id="nickRnd">RANDOM</button></div>
       <div class="online__row skins" role="radiogroup" aria-label="Character"><label>CHARACTER</label>
-        <button type="button" class="skin" data-skin="0" role="radio"><span class="skin__pic" id="skinPic0"></span><b>DEADMANROLLN</b><small>rocket chair · rolls, jumps and flies</small></button>
-        <button type="button" class="skin" data-skin="1" role="radio"><span class="skin__pic" id="skinPic1"></span><b>BEAR</b><small>on foot · jump only</small></button>
-        <button type="button" class="skin" data-skin="2" role="radio"><span class="skin__pic" id="skinPic2"></span><b>JEET</b><small>on foot · jump only</small></button>
-        <button type="button" class="skin" data-skin="3" role="radio"><span class="skin__pic" id="skinPic3"></span><b>RUGGER</b><small>on foot · jump only</small></button>
+        <button type="button" class="skin" data-skin="0" role="radio"><span class="skin__pic"></span><b>DEADMANROLLN</b><small>rocket chair · rolls, jumps and flies</small></button>
+        <button type="button" class="skin" data-skin="1" role="radio"><span class="skin__pic"></span><b>BEAR</b><small>on foot · jump only</small></button>
+        <button type="button" class="skin" data-skin="2" role="radio"><span class="skin__pic"></span><b>JEET</b><small>on foot · jump only</small></button>
+        <button type="button" class="skin" data-skin="3" role="radio"><span class="skin__pic"></span><b>RUGGER</b><small>on foot · jump only</small></button>
       </div>
+      <p class="skins__note" hidden>This control mode always plays DeadManRolln. Characters can be picked in Keyboard + Mouse mode.</p>
       <div class="online__row" id="roomOff"><button type="button" class="alt alt--room" id="btnCreate">CREATE ROOM</button><i>or</i><input id="roomCode" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false"><button type="button" class="alt" id="btnJoin">JOIN</button></div>
       <div class="rooms" id="roomsOpen"><div class="rooms__head"><b>OPEN ROOMS</b><span id="roomsNote">Loading…</span></div><ul class="rooms__list" id="roomsList"></ul></div>
       <div class="room" id="roomOn" hidden>

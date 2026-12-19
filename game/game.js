@@ -47,7 +47,8 @@ const entOf = (k) => k === NET.id ? P : typeof k === 'number' ? (remotes.get(k) 
 /* online you can play on foot as one of the rivals: same guns, but they jump and cannot fly */
 let alt = null, altSkin = 0;
 const footY = (x, z) => { const q = 0.35; return Math.max(world.surf(x, z), world.surf(x + q, z), world.surf(x - q, z), world.surf(x, z + q), world.surf(x, z - q)); }; /* the drawn ground under both feet */
-function applySkin() { P.skin = NET.on ? (P.skinSel || 0) : 0; if (P.skin === altSkin) return; if (alt) scene.remove(alt); alt = null; altSkin = P.skin; if (P.skin) { alt = makeRival(RIVALS[P.skin - 1]); alt.userData.human = true; if (alt.userData.glow) alt.userData.glow.visible = false; scene.add(alt); } }
+const mySkin = () => G.mode === 'kb' ? (P.skinSel || 0) : 0; /* characters are a Keyboard + Mouse choice: every other control mode plays the chair hero */
+function applySkin() { P.skin = mySkin(); if (P.skin === altSkin) return; if (alt) scene.remove(alt); alt = null; altSkin = P.skin; if (P.skin) { alt = makeRival(RIVALS[P.skin - 1]); alt.userData.human = true; if (alt.userData.glow) alt.userData.glow.visible = false; scene.add(alt); } }
 const puppet = (b) => b.remote || (NET.inMatch && !NET.host);
 const r1 = (n) => Math.round(n * 10) / 10, r2 = (n) => Math.round(n * 100) / 100;
 const shipS = { pos: new THREE.Vector3(-150, 120, 0), dir: new THREE.Vector3(1, 0, 0), a: 0 };
@@ -980,7 +981,7 @@ const DIFFS = {
 };
 let DF = DIFFS.normal;
 function setDiff(d) { if (!DIFFS[d]) d = 'normal'; G.diff = d; DF = DIFFS[d]; for (const b of document.querySelectorAll('.diff')) b.setAttribute('aria-checked', b.dataset.diff === d); }
-function setMode(m) { G.mode = m; renderBinds(); for (const b of document.querySelectorAll('.mode')) b.setAttribute('aria-checked', b.dataset.mode === m); document.body.classList.toggle('mind', m === 'mind'); hud.mindbar.hidden = m !== 'mind'; if (tEl.root) tEl.root.hidden = m !== 'touch'; document.body.classList.toggle('touchmode', m === 'touch'); hud.keys.innerHTML = m !== 'mind' && m !== 'touch' ? keyHelp() : ''; if (ui.note && !isTouch && !playBtn.disabled) ui.note.textContent = MODE_NOTE[m] || ''; }
+function setMode(m) { G.mode = m; renderBinds(); for (const b of document.querySelectorAll('.mode')) b.setAttribute('aria-checked', b.dataset.mode === m); document.body.classList.toggle('mind', m === 'mind'); hud.mindbar.hidden = m !== 'mind'; if (tEl.root) tEl.root.hidden = m !== 'touch'; document.body.classList.toggle('touchmode', m === 'touch'); hud.keys.innerHTML = m !== 'mind' && m !== 'touch' ? keyHelp() : ''; if (ui.note && !isTouch && !playBtn.disabled) ui.note.textContent = MODE_NOTE[m] || ''; for (const e of document.querySelectorAll('.skins')) e.hidden = m !== 'kb'; for (const e of document.querySelectorAll('.skins__note')) e.hidden = m === 'kb'; applySkin(); }
 const MODE_NOTE = { link: 'Neuralink mode: wheel click rolls forward, left click opens fire, right click jumps and two right clicks fly. Click again to stop. Nothing has to be held.', kb: 'Hold the keys to move. Everything can be remapped under Controls.' };
 function start(fromNet) {
   if (NET.on && fromNet !== true) return toRoom(); /* in a room the host starts the match for everyone */
@@ -1165,14 +1166,14 @@ async function skinPics() {
     sc.add(f); if (i) { for (const s of f.userData.bar) s.visible = false; f.userData.tick(0.4, 0, false); } else f.userData.tick(0.4);
     f.updateMatrixWorld(true); f.getObjectByName('Head').getWorldPosition(hp); const k = i ? 1.45 : 1;
     cam.position.set(hp.x + 0.9 * k, hp.y + 0.12 * k, hp.z + (i ? 2.05 : 2.5) * k); cam.lookAt(hp.x, hp.y - 0.17 * k, hp.z); r.render(sc, cam);
-    const img = new Image(); img.alt = ''; img.src = r.domElement.toDataURL('image/png'); $('#skinPic' + i).replaceChildren(img); sc.remove(f);
+    const img = new Image(); img.alt = ''; img.src = r.domElement.toDataURL('image/png'); for (const e of document.querySelectorAll('.skin[data-skin="' + i + '"] .skin__pic')) e.replaceChildren(img.cloneNode()); sc.remove(f);
   });
   r.dispose(); r.forceContextLoss();
 }
 skinPics().catch(() => {});
 const rm = { open: $('#roomsOpen'), openList: $('#roomsList'), openNote: $('#roomsNote'), nick: $('#nick'), off: $('#roomOff'), on: $('#roomOn'), id: $('#roomId'), count: $('#roomCount'), list: $('#roomList'), msg: $('#roomMsg'), wait: $('#roomWait'), go: $('#btnStartRoom'), fill: $('#roomFill'), fillRow: $('#roomFillRow'), code: $('#roomCode'), copy: $('#btnCopy') };
 const MODE_TAG = { link: 'NEURALINK', kb: 'KEYBOARD', touch: 'MOBILE', mind: 'CURSOR' }, qs = new URLSearchParams(location.search);
-function setName(n, keep) { P.name = cleanName(n) || randomName(); rm.nick.value = P.name; if (keep !== false) store.set('dmr.name', P.name); if (NET.on) netSend({ t: 'hello', name: P.name, mode: G.mode, skin: P.skinSel || 0 }); }
+function setName(n, keep) { P.name = cleanName(n) || randomName(); rm.nick.value = P.name; if (keep !== false) store.set('dmr.name', P.name); if (NET.on) netSend({ t: 'hello', name: P.name, mode: G.mode, skin: mySkin() }); }
 function renderRoom(msg) {
   const inRoom = NET.on; rm.off.hidden = inRoom; rm.on.hidden = !inRoom; ui.play.hidden = inRoom; rm.open.hidden = inRoom; $('#btnOnline').hidden = inRoom; $('#onlineX').hidden = inRoom; if (inRoom) owin.hidden = false; if (!inRoom && !owin.hidden) listRooms(); if (msg !== undefined) rm.msg.textContent = msg;
   if (!inRoom) return;
@@ -1200,15 +1201,14 @@ function joinRoom(code) { code = cleanCode(code); if (code.length < 4) { renderR
 NET.cb.welcome = (m) => { applySkin(); if (m.name && m.name !== P.name) { P.name = m.name; rm.nick.value = m.name; } try { history.replaceState(null, '', '?room=' + NET.code); } catch (e) { /* file:// */ } rm.msg.textContent = ''; };
 /* a host who plays the chair hero gets his name by default; it can still be typed over */
 let heroNm = false;
-function heroName() { if (NET.inMatch) return; const want = NET.on && NET.host && P.skinSel === 0; if (want === heroNm) return; heroNm = want; if (want) { if (P.name !== 'DeadManRolln') P.prevName = P.name; setName('DeadManRolln', false); } else if (P.name === 'DeadManRolln' && P.prevName) setName(P.prevName, false); }
+function heroName() { if (NET.inMatch) return; const want = NET.on && NET.host && mySkin() === 0; if (want === heroNm) return; heroNm = want; if (want) { if (P.name !== 'DeadManRolln') P.prevName = P.name; setName('DeadManRolln', false); } else if (P.name === 'DeadManRolln' && P.prevName) setName(P.prevName, false); }
 function heroTaken() { const h = NET.players.get(NET.hostId); return NET.on && !NET.host && !NET.inMatch && !!h && (h.skin | 0) === 0; }
-NET.cb.room = () => { heroName(); { const b0 = document.querySelector('.skin[data-skin="0"]'), lock = heroTaken();
-    if (lock && P.skinSel === 0) pickSkin(1);
-    b0.disabled = lock; b0.querySelector('small').textContent = lock ? 'taken by the host' : 'rocket chair · rolls, jumps and flies'; } for (const p of NET.players.values()) { if (p.id === NET.id) continue; const r = remotes.get(p.id); if (!r) remotes.set(p.id, makeRemote(p.id, p.name, p.skin | 0)); else if (r.skin !== (p.skin | 0) && !NET.inMatch) { scene.remove(r.mesh); remotes.set(p.id, makeRemote(p.id, p.name, p.skin | 0)); } else if (r.name !== p.name) { r.name = p.name; nameTag(r); } } renderRoom(); };
+function lockHero(lock) { for (const b0 of document.querySelectorAll('.skin[data-skin="0"]')) { b0.disabled = lock; b0.querySelector('small').textContent = lock ? 'taken by the host' : 'rocket chair · rolls, jumps and flies'; } }
+NET.cb.room = () => { heroName(); { const lock = heroTaken(); if (lock && G.mode === 'kb' && P.skinSel === 0) pickSkin(1); lockHero(lock); } for (const p of NET.players.values()) { if (p.id === NET.id) continue; const r = remotes.get(p.id); if (!r) remotes.set(p.id, makeRemote(p.id, p.name, p.skin | 0)); else if (r.skin !== (p.skin | 0) && !NET.inMatch) { scene.remove(r.mesh); remotes.set(p.id, makeRemote(p.id, p.name, p.skin | 0)); } else if (r.name !== p.name) { r.name = p.name; nameTag(r); } } renderRoom(); };
 NET.cb.left = (id) => { const r = remotes.get(id); if (!r) return; if (NET.inMatch && r.in && r.alive) killBot(r, null); scene.remove(r.mesh); bots = bots.filter((b) => b !== r); remotes.delete(id); };
 NET.cb.start = (m) => { setDiff(m.diff); for (const r of remotes.values()) { const p = NET.players.get(r.id); r.in = !!(p && p.in); } netEndT = 0; netN = 0; netT = 0; netQ.length = 0; start(true); };
 NET.cb.end = () => { if (!ui.menu.hidden) netCleanup(); else if (G.state !== 'over') { toRoom(); } };
-NET.cb.closed = (why) => { dropRemotes(); heroName(); { const b0 = document.querySelector('.skin[data-skin="0"]'); b0.disabled = false; b0.querySelector('small').textContent = 'rocket chair · rolls, jumps and flies'; } if (!inMatch()) applySkin(); try { history.replaceState(null, '', location.pathname); } catch (e) { /* file:// */ } renderRoom(why === 'busy' ? 'All 5 rooms are in use right now. Try again in a few minutes.' : why === 'full' ? 'That room is full (10 players).' : why === 'lost' ? 'Disconnected from the room.' : why === 'failed' ? 'Could not reach the room server. Try again.' : ''); if (G.state !== 'menu' && inMatch()) banner('DISCONNECTED', 'THE MATCH GOES ON AGAINST THE BOTS'); };
+NET.cb.closed = (why) => { dropRemotes(); heroName(); lockHero(false); if (!inMatch()) applySkin(); try { history.replaceState(null, '', location.pathname); } catch (e) { /* file:// */ } renderRoom(why === 'busy' ? 'All 5 rooms are in use right now. Try again in a few minutes.' : why === 'full' ? 'That room is full (10 players).' : why === 'lost' ? 'Disconnected from the room.' : why === 'failed' ? 'Could not reach the room server. Try again.' : ''); if (G.state !== 'menu' && inMatch()) banner('DISCONNECTED', 'THE MATCH GOES ON AGAINST THE BOTS'); };
 setName(qs.get('name') || store.get('dmr.name') || '', !qs.get('name'));
 rm.nick.addEventListener('change', () => setName(rm.nick.value)); $('#nickRnd').addEventListener('click', () => setName(randomName()));
 $('#btnCreate').addEventListener('click', () => joinRoom(newCode())); $('#btnJoin').addEventListener('click', () => joinRoom(rm.code.value));
@@ -1217,8 +1217,8 @@ $('#btnLeave').addEventListener('click', () => { netLeave(); netCleanup(); });
 rm.fill.addEventListener('change', () => renderRoom());
 rm.go.addEventListener('click', () => { if (NET.host) netSend({ t: 'start', seed: Math.floor(Math.random() * 2147483647) + 1, fill: rm.fill.checked, diff: G.diff }); });
 rm.copy.addEventListener('click', async () => { const link = `${location.origin}${location.pathname}?room=${NET.code}`; try { await navigator.clipboard.writeText(link); rm.copy.textContent = 'LINK COPIED'; } catch (e) { window.prompt('Invite link', link); } setTimeout(() => { rm.copy.textContent = 'COPY INVITE LINK'; }, 1800); });
-for (const b of document.querySelectorAll('.mode')) b.addEventListener('click', () => { if (NET.on) netSend({ t: 'hello', name: P.name, mode: G.mode, skin: P.skinSel || 0 }); });
-function pickSkin(n, quiet) { P.skinSel = [0, 1, 2, 3].includes(n) ? n : 0; if (P.skinSel === 0 && heroTaken()) P.skinSel = 1; store.set('dmr.skin', P.skinSel); for (const b of document.querySelectorAll('.skin')) b.setAttribute('aria-checked', +b.dataset.skin === P.skinSel); applySkin(); if (NET.on && !quiet) netSend({ t: 'hello', name: P.name, mode: G.mode, skin: P.skinSel }); heroName(); }
+for (const b of document.querySelectorAll('.mode')) b.addEventListener('click', () => { if (G.mode === 'kb' && P.skinSel === 0 && heroTaken()) pickSkin(1); else if (NET.on) netSend({ t: 'hello', name: P.name, mode: G.mode, skin: mySkin() }); heroName(); });
+function pickSkin(n, quiet) { P.skinSel = [0, 1, 2, 3].includes(n) ? n : 0; if (P.skinSel === 0 && heroTaken()) P.skinSel = 1; store.set('dmr.skin', P.skinSel); for (const b of document.querySelectorAll('.skin')) b.setAttribute('aria-checked', +b.dataset.skin === P.skinSel); applySkin(); if (NET.on && !quiet) netSend({ t: 'hello', name: P.name, mode: G.mode, skin: mySkin() }); heroName(); }
 for (const b of document.querySelectorAll('.skin')) b.addEventListener('click', () => pickSkin(+b.dataset.skin));
 pickSkin(+store.get('dmr.skin') || 0);
 renderRoom(''); if (cleanCode(qs.get('room')).length >= 4) { rm.code.value = cleanCode(qs.get('room')); joinRoom(rm.code.value); }
