@@ -126,7 +126,7 @@ const _q = new THREE.Quaternion(), _p = new THREE.Quaternion(), _ax = new THREE.
 /* rotate a bone about an axis given in the hero rig's own space */
 function nudge(b, rig, x, y, z, ang) { _ax.set(x, y, z).applyQuaternion(rig.getWorldQuaternion(_p)); _q.setFromAxisAngle(_ax, ang); b.parent.getWorldQuaternion(_p); b.quaternion.premultiply(_p.clone().invert().multiply(_q).multiply(_p)); }
 
-export const GUN = { side: 0.03, pos: [0, 0.1, 0.03], rot: [-Math.PI / 2, 0, Math.PI] };
+export const GUN = { side: 0.032, pos: [0, 0.088, 0.02], rot: [-Math.PI / 2, 0, Math.PI] };
 export async function loadHero() {
   const [manG, beardG, hairG, animG, chairG] = await Promise.all([load('man.glb'), load('beard.glb'), load('hair.glb'), load('anims.glb'), load('wheelchair.glb')]);
   const hero = new THREE.Group(), rig = new THREE.Group(); hero.add(rig);
@@ -221,8 +221,8 @@ export async function loadHero() {
   /* blasters: right one seated in the fist, left one is its mirror image */
   const muzzles = [], gunR = blaster(MG), gunL = blaster(CY), hR = bone('hand_r');
   hR.add(gunR); gunR.scale.setScalar(0.85); gunR.position.set(-GUN.side, GUN.pos[1], GUN.pos[2]); gunR.rotation.set(...GUN.rot);
-  body.updateMatrixWorld(true); const gp = gunR.getWorldPosition(new THREE.Vector3()), gq = gunR.getWorldQuaternion(new THREE.Quaternion());
-  rig.add(gunL); gunL.scale.setScalar(0.85); gunL.position.set(-gp.x, gp.y, gp.z); gunL.quaternion.copy(mirrorQ(gq)); gunL.updateMatrixWorld(true); bone('hand_l').attach(gunL);
+  /* the left hand's bone frame is the right one mirrored in x, so the same seat is mirrored there, whatever pose the arms are in */
+  bone('hand_l').add(gunL); gunL.scale.setScalar(0.85); gunL.position.set(GUN.side, GUN.pos[1], GUN.pos[2]); { const q = gunR.quaternion; gunL.quaternion.set(q.x, -q.y, -q.z, q.w); }
   muzzles.push(gunL.userData.muzzle, gunR.userData.muzzle);
 
   /* rockets, neon, wheel lights */
@@ -329,6 +329,8 @@ export async function loadRivals() {
     g.scale.setScalar(1.22);
     const hitA = mixer.clipAction(hitC), dieA = mixer.clipAction(dieC); hitA.setLoop(THREE.LoopOnce); dieA.setLoop(THREE.LoopOnce); dieA.clampWhenFinished = true;
     const spineB = body.getObjectByName('spine_02'), headB = body.getObjectByName('Head'); let keep = null;
+    /* the support hand closes like the gun hand instead of hanging open next to the grip */
+    const curl = []; body.traverse((o) => { if (o.isBone && /^(thumb|index|middle|ring|pinky)_0[1-3]_l$/.test(o.name)) { const r = body.getObjectByName(o.name.replace(/_l$/, '_r')); if (r) curl.push([o, r]); } });
     g.userData = { human: false, back: -0.26, up: -0.07, fig, muzzle: body.getObjectByName('muzzle'), bar: [bg, fg], glow: cone, dead: false,
       /* speed in m/s: blends standing into the jog cycle and matches the stride to the ground speed */
       tick(dt, speed = 0, crouch = false) {
@@ -344,6 +346,7 @@ export async function loadRivals() {
         }
         if (keep) { spineB.quaternion.copy(keep[0]); headB.quaternion.copy(keep[1]); } /* undo last frame's correction on bones no clip drives */
         mixer.update(dt);
+        if (!this.dead) for (const [l, r] of curl) l.quaternion.set(r.quaternion.x, -r.quaternion.y, -r.quaternion.z, r.quaternion.w);
         if (this.human && !this.dead) { keep = keep || [new THREE.Quaternion(), new THREE.Quaternion()]; keep[0].copy(spineB.quaternion); keep[1].copy(headB.quaternion); const k = Math.min(1, sp / 6.5); body.updateMatrixWorld(true); nudge(spineB, fig, 1, 0, 0, this.back * k); nudge(headB, fig, 1, 0, 0, -0.12 + this.up * k); }
       },
       shoot() { if (this.dead) return; shA.reset().setEffectiveWeight(0.8).fadeIn(0.03).play(); shA.fadeOut(0.22); },
