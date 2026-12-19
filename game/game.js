@@ -46,7 +46,8 @@ const keyOf = (e) => e === P ? NET.id : e.remote ? e.id : 'b' + e.idx;
 const entOf = (k) => k === NET.id ? P : typeof k === 'number' ? (remotes.get(k) || null) : typeof k === 'string' ? (aiBots[+k.slice(1)] || null) : null;
 /* online you can play on foot as one of the rivals: same guns, but they jump and cannot fly */
 let alt = null, altSkin = 0;
-function applySkin() { P.skin = NET.on ? (P.skinSel || 0) : 0; if (P.skin === altSkin) return; if (alt) scene.remove(alt); alt = null; altSkin = P.skin; if (P.skin) { alt = makeRival(RIVALS[P.skin - 1]); if (alt.userData.glow) alt.userData.glow.visible = false; scene.add(alt); } }
+const footY = (x, z) => { const q = 0.35; return Math.max(world.surf(x, z), world.surf(x + q, z), world.surf(x - q, z), world.surf(x, z + q), world.surf(x, z - q)); }; /* the drawn ground under both feet */
+function applySkin() { P.skin = NET.on ? (P.skinSel || 0) : 0; if (P.skin === altSkin) return; if (alt) scene.remove(alt); alt = null; altSkin = P.skin; if (P.skin) { alt = makeRival(RIVALS[P.skin - 1]); alt.userData.human = true; if (alt.userData.glow) alt.userData.glow.visible = false; scene.add(alt); } }
 const puppet = (b) => b.remote || (NET.inMatch && !NET.host);
 const r1 = (n) => Math.round(n * 10) / 10, r2 = (n) => Math.round(n * 100) / 100;
 const shipS = { pos: new THREE.Vector3(-150, 120, 0), dir: new THREE.Vector3(1, 0, 0), a: 0 };
@@ -950,7 +951,7 @@ function updateHero(dt) {
   HU.headYaw = G.state === 'menu' ? Math.sin(G.t * 0.7) * 0.3 : 0;
   HU.tick(dt);
   hero.visible = !P.gone && !P.skin;
-  if (alt) { alt.visible = !P.gone; alt.position.copy(hero.position); if (G.state === 'drop' || G.state === 'play' || G.state === 'paused' || G.state === 'over') alt.position.y = P.pos.y; alt.rotation.y = hero.rotation.y; alt.userData.tick(dt, G.state === 'play' ? Math.hypot(P.vel.x, P.vel.z) : 0, false); }
+  if (alt) { alt.visible = !P.gone; alt.position.copy(hero.position); if (G.state === 'drop' || G.state === 'play' || G.state === 'paused' || G.state === 'over') alt.position.y = P.grounded ? Math.max(P.pos.y, footY(P.pos.x, P.pos.z)) : P.pos.y; alt.rotation.y = hero.rotation.y; alt.userData.tick(dt, G.state === 'play' ? Math.hypot(P.vel.x, P.vel.z) : 0, false); }
   world.sun.position.set(hero.position.x + 70, hero.position.y + 120, hero.position.z + 50); world.sun.target.position.copy(hero.position);
 }
 function updateShip(dt) {
@@ -1080,7 +1081,7 @@ function makeRemote(id, name, skin = 0) {
   const r = { remote: true, id, name, def: { color }, mesh: g, pos: g.position, yaw: 0, pitch: 0, hp: 100, maxHp: 100, alive: false, in: false, skin, body: null, barT: 0, spd: 0, hand: 0, n: new THREE.Vector3(), nv: new THREE.Vector3(), nyaw: 0, nt: 0, fl: 9, hero: null, seen: false, tag: null };
   g.userData = { bar: [bg, fg], muzzle: g, hit() {}, die() {}, shoot() {}, tick() {} };
   nameTag(r);
-  if (skin) { const body = makeRival(RIVALS[skin - 1]); if (body.userData.glow) body.userData.glow.visible = false; g.add(body); r.body = body; g.userData.hit = () => body.userData.hit(); }
+  if (skin) { const body = makeRival(RIVALS[skin - 1]); body.userData.human = true; if (body.userData.glow) body.userData.glow.visible = false; g.add(body); r.body = body; g.userData.hit = () => body.userData.hit(); }
   else loadHero().then((h) => { h.rotation.order = 'YXZ'; g.add(h); r.hero = h; });
   return r;
 }
@@ -1094,7 +1095,7 @@ function netPuppet(b, dt) {
       if (!(b.fl & 4)) for (const w of U.wheels) w.rotation.x += fwd * dt / 0.46;
       const fl = b.fl & 2 ? 1.5 : Math.abs(fwd) > 2 ? 0.45 : 0.15; for (const f of U.flames) { f.scale.z += (fl * (0.8 + Math.random() * 0.4) - f.scale.z) * 0.4; f.visible = f.scale.z > 0.06; }
       for (const m of U.muzzles) { const fm = m.userData.flash.material; if (fm.opacity > 0) fm.opacity = Math.max(0, fm.opacity - dt * 14); } }
-    if (b.body) b.body.rotation.y = b.yaw;
+    if (b.body) { b.body.rotation.y = b.yaw; b.body.position.y = b.fl & 12 ? 0 : Math.max(0, footY(b.pos.x, b.pos.z) - b.pos.y); }
   } else {
     if (b.nx !== undefined) { const dx = b.nx - b.pos.x, dz = b.nz - b.pos.z; if (dx * dx + dz * dz > 400) { b.pos.x = b.nx; b.pos.z = b.nz; } else { const k = Math.min(1, dt * 10); b.pos.x += dx * k; b.pos.z += dz * k; } b.yaw = angLerp(b.yaw, b.nyaw, Math.min(1, dt * 10)); }
     const q = 0.35, gy = Math.max(world.surf(b.pos.x, b.pos.z), world.surf(b.pos.x + q, b.pos.z), world.surf(b.pos.x - q, b.pos.z), world.surf(b.pos.x, b.pos.z + q), world.surf(b.pos.x, b.pos.z - q));
@@ -1150,11 +1151,30 @@ NET.cb.state = (m) => {
   if (m.e) for (const e of m.e) { try { netEvent(e, m.i); } catch (err) { console.error('net event', e, err); } }
 };
 /* room menu */
+const owin = $('#onlineWin');
+function onlineWin(show) { if (!show && NET.on) return; owin.hidden = !show; if (show) listRooms(); }
+$('#btnOnline').addEventListener('click', () => onlineWin(true)); $('#onlineX').addEventListener('click', () => onlineWin(false));
+owin.addEventListener('pointerdown', (e) => { if (e.target === owin) onlineWin(false); });
+addEventListener('keydown', (e) => { if (e.code === 'Escape' && !owin.hidden && G.state === 'menu') onlineWin(false); });
+/* head-and-shoulders pictures for the character buttons, drawn once from the real models */
+async function skinPics() {
+  const S = 220, r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(S, S); r.outputColorSpace = THREE.SRGBColorSpace;
+  const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 0.1, 60), sun = new THREE.DirectionalLight(0xffffff, 2.6); sun.position.set(2.5, 4, 5); sc.add(new THREE.HemisphereLight(0xffffff, 0x4a3a6a, 2.4), sun);
+  const figs = [await loadHero(), makeRival(RIVALS[0]), makeRival(RIVALS[1]), makeRival(RIVALS[2])], hp = new THREE.Vector3();
+  figs.forEach((f, i) => {
+    sc.add(f); if (i) { for (const s of f.userData.bar) s.visible = false; f.userData.tick(0.4, 0, false); } else f.userData.tick(0.4);
+    f.updateMatrixWorld(true); f.getObjectByName('Head').getWorldPosition(hp); const k = i ? 1.45 : 1;
+    cam.position.set(hp.x + 0.9 * k, hp.y + 0.12 * k, hp.z + (i ? 2.05 : 2.5) * k); cam.lookAt(hp.x, hp.y - 0.17 * k, hp.z); r.render(sc, cam);
+    const img = new Image(); img.alt = ''; img.src = r.domElement.toDataURL('image/png'); $('#skinPic' + i).replaceChildren(img); sc.remove(f);
+  });
+  r.dispose(); r.forceContextLoss();
+}
+skinPics().catch(() => {});
 const rm = { open: $('#roomsOpen'), openList: $('#roomsList'), openNote: $('#roomsNote'), nick: $('#nick'), off: $('#roomOff'), on: $('#roomOn'), id: $('#roomId'), count: $('#roomCount'), list: $('#roomList'), msg: $('#roomMsg'), wait: $('#roomWait'), go: $('#btnStartRoom'), fill: $('#roomFill'), fillRow: $('#roomFillRow'), code: $('#roomCode'), copy: $('#btnCopy') };
 const MODE_TAG = { link: 'NEURALINK', kb: 'KEYBOARD', touch: 'MOBILE', mind: 'CURSOR' }, qs = new URLSearchParams(location.search);
 function setName(n, keep) { P.name = cleanName(n) || randomName(); rm.nick.value = P.name; if (keep !== false) store.set('dmr.name', P.name); if (NET.on) netSend({ t: 'hello', name: P.name, mode: G.mode, skin: P.skinSel || 0 }); }
 function renderRoom(msg) {
-  const inRoom = NET.on; rm.off.hidden = inRoom; rm.on.hidden = !inRoom; ui.play.hidden = inRoom; rm.open.hidden = inRoom; if (!inRoom) listRooms(); if (msg !== undefined) rm.msg.textContent = msg;
+  const inRoom = NET.on; rm.off.hidden = inRoom; rm.on.hidden = !inRoom; ui.play.hidden = inRoom; rm.open.hidden = inRoom; $('#btnOnline').hidden = inRoom; $('#onlineX').hidden = inRoom; if (inRoom) owin.hidden = false; if (!inRoom && !owin.hidden) listRooms(); if (msg !== undefined) rm.msg.textContent = msg;
   if (!inRoom) return;
   rm.id.textContent = NET.code; rm.count.textContent = `${NET.players.size}/${MAX_PLAYERS}`; rm.list.textContent = '';
   for (const p of NET.players.values()) { const li = document.createElement('li'), b = document.createElement('b'), sp = document.createElement('span'); b.textContent = p.name + (p.id === NET.id ? ' (you)' : ''); b.style.color = p.id === NET.id ? '#fff' : '#' + R_COL[p.id % R_COL.length].toString(16).padStart(6, '0'); sp.textContent = MODE_TAG[p.mode] || ''; li.append(b, sp); if (p.id === NET.hostId) { const i = document.createElement('i'); i.textContent = 'HOST'; li.append(i); } rm.list.append(li); }
@@ -1164,7 +1184,7 @@ function renderRoom(msg) {
 }
 /* the open rooms anyone can walk into */
 let roomsBusy = false;
-async function listRooms() {
+async function listRooms() { if (owin.hidden) return;
   if (roomsBusy || NET.on || ui.menu.hidden || document.hidden) return; roomsBusy = true; const d = await openRooms(); roomsBusy = false; if (NET.on) return;
   rm.openList.textContent = ''; if (!d) { rm.openNote.textContent = 'Could not load the room list.'; return; }
   rm.openNote.textContent = d.rooms.length ? `${d.rooms.length} of ${d.max} rooms open` : 'No open rooms right now. Create one and it shows up here for everyone.';

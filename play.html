@@ -103,14 +103,21 @@
       <button class="diff" data-diff="normal" role="radio"><b>ROLLER</b><small>the standard fight</small></button>
       <button class="diff" data-diff="hard" role="radio"><b>LEGEND</b><small>they dodge, take cover and hit hard</small></button>
     </div>
-    <div class="online" id="online">
+    <button class="go" id="btnPlay">DROP IN</button>
+    <button type="button" class="alt alt--online" id="btnOnline"><b>PLAY ONLINE</b><small>open rooms · up to 10 players</small></button>
+    <p class="fine" id="loadNote">Loading the island…</p>
+    <button type="button" class="alt alt--music" id="btnMusicMenu">♪ Music: on</button>
+  </div>
+  <div class="owin" id="onlineWin" hidden>
+    <div class="online" id="online" role="dialog" aria-modal="true" aria-label="Play online">
+      <button type="button" class="owin__x" id="onlineX" aria-label="Close">×</button>
       <div class="online__head"><b>PLAY ONLINE</b><span>open rooms · up to 10 players · every control mode plays together</span></div>
       <div class="online__row"><label for="nick">NICKNAME</label><input id="nick" maxlength="16" autocomplete="off" spellcheck="false"><button type="button" class="alt" id="nickRnd">RANDOM</button></div>
       <div class="online__row skins" role="radiogroup" aria-label="Character"><label>CHARACTER</label>
-        <button type="button" class="skin" data-skin="0" role="radio"><b>ROCKET CHAIR</b><small>rolls, jumps and flies</small></button>
-        <button type="button" class="skin" data-skin="1" role="radio"><b>BEAR</b><small>on foot · jump only</small></button>
-        <button type="button" class="skin" data-skin="2" role="radio"><b>JEET</b><small>on foot · jump only</small></button>
-        <button type="button" class="skin" data-skin="3" role="radio"><b>RUGGER</b><small>on foot · jump only</small></button>
+        <button type="button" class="skin" data-skin="0" role="radio"><span class="skin__pic" id="skinPic0"></span><b>ROCKET CHAIR</b><small>rolls, jumps and flies</small></button>
+        <button type="button" class="skin" data-skin="1" role="radio"><span class="skin__pic" id="skinPic1"></span><b>BEAR</b><small>on foot · jump only</small></button>
+        <button type="button" class="skin" data-skin="2" role="radio"><span class="skin__pic" id="skinPic2"></span><b>JEET</b><small>on foot · jump only</small></button>
+        <button type="button" class="skin" data-skin="3" role="radio"><span class="skin__pic" id="skinPic3"></span><b>RUGGER</b><small>on foot · jump only</small></button>
       </div>
       <div class="online__row" id="roomOff"><button type="button" class="alt alt--room" id="btnCreate">CREATE ROOM</button><i>or</i><input id="roomCode" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false"><button type="button" class="alt" id="btnJoin">JOIN</button></div>
       <div class="rooms" id="roomsOpen"><div class="rooms__head"><b>OPEN ROOMS</b><span id="roomsNote">Loading…</span></div><ul class="rooms__list" id="roomsList"></ul></div>
@@ -124,9 +131,6 @@
       </div>
       <p class="online__msg" id="roomMsg"></p>
     </div>
-    <button class="go" id="btnPlay">DROP IN</button>
-    <p class="fine" id="loadNote">Loading the island…</p>
-    <button type="button" class="alt alt--music" id="btnMusicMenu">♪ Music: on</button>
   </div>
 </section>
 

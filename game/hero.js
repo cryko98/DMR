@@ -315,7 +315,7 @@ export async function loadRivals() {
     /* neon chest stripe + belt so the type reads from far away */
     const cc = box.chest.getCenter(new THREE.Vector3()), cs = box.chest.getSize(new THREE.Vector3());
     const badge = new THREE.Mesh(new THREE.CircleGeometry(cs.x * 0.07, 20), new THREE.MeshBasicMaterial({ color: def.color, polygonOffset: true, polygonOffsetFactor: -6 })); badge.position.set(cc.x + cs.x * 0.16, cc.y + cs.y * 0.05, box.chest.max.z + 0.01); t.add(badge); badge.updateMatrixWorld(true); t.getObjectByName('spine_03').attach(badge);
-    const gun = blaster(def.color); gun.scale.setScalar(1.35); const h = t.getObjectByName('hand_r'); h.add(gun); gun.position.set(-GUN.side, GUN.pos[1], GUN.pos[2]); gun.rotation.set(...GUN.rot); gun.userData.muzzle.name = 'muzzle';
+    const gun = blaster(def.color); gun.scale.setScalar(0.9); const h = t.getObjectByName('hand_r'); h.add(gun); gun.position.set(-GUN.side, GUN.pos[1], GUN.pos[2]); gun.rotation.set(...GUN.rot); gun.userData.muzzle.name = 'muzzle';
     return t;
   }
   return function makeRival(def) {
@@ -328,19 +328,23 @@ export async function loadRivals() {
     bg.renderOrder = 9; fg.renderOrder = 10; bg.visible = fg.visible = false; g.add(bg, fg);
     g.scale.setScalar(1.22);
     const hitA = mixer.clipAction(hitC), dieA = mixer.clipAction(dieC); hitA.setLoop(THREE.LoopOnce); dieA.setLoop(THREE.LoopOnce); dieA.clampWhenFinished = true;
-    g.userData = { fig, muzzle: body.getObjectByName('muzzle'), bar: [bg, fg], glow: cone, dead: false,
+    const spineB = body.getObjectByName('spine_02'), headB = body.getObjectByName('Head'); let keep = null;
+    g.userData = { human: false, back: -0.26, up: -0.07, fig, muzzle: body.getObjectByName('muzzle'), bar: [bg, fg], glow: cone, dead: false,
       /* speed in m/s: blends standing into the jog cycle and matches the stride to the ground speed */
       tick(dt, speed = 0, crouch = false) {
         if (!this.dead) {
+          if (this.human) speed = Math.min(speed, 6.5); /* a player on foot jogs upright instead of the head-down sprint */
           sp += (speed - sp) * Math.min(1, dt * 7); cr += ((crouch ? 1 : 0) - cr) * Math.min(1, dt * 5);
           /* gait by ground speed: stand 0, walk 3.2, jog 6.5, sprint 9.5 m/s */
           const tri = (x, a, b, c) => x <= a || x >= c ? 0 : x < b ? (x - a) / (b - a) : (c - x) / (c - b), up = 1 - cr;
           const wI = sp < 3.2 ? 1 - sp / 3.2 : 0, wW = tri(sp, 0, 3.2, 6.5), wJ = tri(sp, 3.2, 6.5, 9.5), wS = sp > 6.5 ? Math.min(1, (sp - 6.5) / 3) : 0, cm = Math.min(1, sp / 2.5);
           i.setEffectiveWeight(wI * up); wk.setEffectiveWeight(wW * up); j.setEffectiveWeight(wJ * up); spr.setEffectiveWeight(wS * up); ci.setEffectiveWeight(cr * (1 - cm)); cf.setEffectiveWeight(cr * cm);
           wk.timeScale = Math.min(1.4, Math.max(0.55, sp / 3.2)); j.timeScale = Math.min(1.25, Math.max(0.7, sp / 6.5)); spr.timeScale = Math.min(1.2, Math.max(0.8, sp / 9.5)); cf.timeScale = Math.min(1.3, Math.max(0.5, sp / 2.5));
-          fig.rotation.x = Math.min(0.14, sp * 0.013) * up;      // lean into the run
+          fig.rotation.x = this.human ? 0 : Math.min(0.14, sp * 0.013) * up;      // lean into the run
         }
+        if (keep) { spineB.quaternion.copy(keep[0]); headB.quaternion.copy(keep[1]); } /* undo last frame's correction on bones no clip drives */
         mixer.update(dt);
+        if (this.human && !this.dead) { keep = keep || [new THREE.Quaternion(), new THREE.Quaternion()]; keep[0].copy(spineB.quaternion); keep[1].copy(headB.quaternion); const k = Math.min(1, sp / 6.5); body.updateMatrixWorld(true); nudge(spineB, fig, 1, 0, 0, this.back * k); nudge(headB, fig, 1, 0, 0, -0.12 + this.up * k); }
       },
       shoot() { if (this.dead) return; shA.reset().setEffectiveWeight(0.8).fadeIn(0.03).play(); shA.fadeOut(0.22); },
       hit() { if (this.dead) return; hitA.reset().setEffectiveWeight(1).fadeIn(0.05).play(); hitA.fadeOut(0.35); },
