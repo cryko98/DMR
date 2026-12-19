@@ -1218,11 +1218,11 @@ setInterval(listRooms, 5000);
 function netCleanup() { if (G.state === 'menu') return; clearMatch(); G.state = 'menu'; P.gone = false; P.alive = true; musicDuel(false); prompt(''); }
 function toRoom() { ui.end.hidden = true; ui.pause.hidden = true; ui.hud.hidden = true; ui.menu.hidden = false; document.body.classList.remove('playing'); if (document.pointerLockElement) document.exitPointerLock(); if (!NET.inMatch) netCleanup(); renderRoom(); }
 function dropRemotes() { for (const r of remotes.values()) scene.remove(r.mesh); bots = bots.filter((b) => !b.remote); remotes.clear(); }
-function joinRoom(code) { code = cleanCode(code); if (code.length < 4) { renderRoom('Type the 4-letter room code first.'); return; } audioInit(); setName(rm.nick.value); renderRoom('Connecting…'); netJoin(code, P.name, G.mode, P.skinSel || 0); }
+function joinRoom(code) { code = cleanCode(code); if (code.length < 4) { renderRoom('Type the 4-letter room code first.'); return; } audioInit(); setName(rm.nick.value, !heroNm); renderRoom('Connecting…'); netJoin(code, P.name, G.mode, P.skinSel || 0); }
 NET.cb.welcome = (m) => { applySkin(); if (m.name && m.name !== P.name) { P.name = m.name; rm.nick.value = m.name; } try { history.replaceState(null, '', '?room=' + NET.code); } catch (e) { /* file:// */ } rm.msg.textContent = ''; };
 /* a host who plays the chair hero gets his name by default; it can still be typed over */
 let heroNm = false;
-function heroName() { if (NET.inMatch) return; const want = NET.on && NET.host && mySkin() === 0; if (want === heroNm) return; heroNm = want; if (want) { if (P.name !== 'DeadManRolln') P.prevName = P.name; setName('DeadManRolln', false); } else if (P.name === 'DeadManRolln' && P.prevName) setName(P.prevName, false); }
+function heroName() { if (NET.inMatch) return; const want = G.mode === 'link' || (NET.on && NET.host && mySkin() === 0); /* Neuralink mode is always him, in a room or not */ if (want === heroNm) return; heroNm = want; if (want) { if (P.name !== 'DeadManRolln') P.prevName = P.name; setName('DeadManRolln', false); } else if (P.name === 'DeadManRolln' && P.prevName) setName(P.prevName, false); }
 function heroTaken() { const h = NET.players.get(NET.hostId); return NET.on && !NET.host && !NET.inMatch && !!h && (h.skin | 0) === 0; }
 function lockHero(lock) { for (const b0 of document.querySelectorAll('.skin[data-skin="0"]')) { b0.disabled = lock; b0.querySelector('small').textContent = lock ? 'taken by the host' : 'rocket chair · rolls, jumps and flies'; } }
 NET.cb.room = () => { heroName(); { const lock = heroTaken(); if (lock && G.mode === 'kb' && P.skinSel === 0) pickSkin(1); lockHero(lock); } for (const p of NET.players.values()) { if (p.id === NET.id) continue; const r = remotes.get(p.id); if (!r) remotes.set(p.id, makeRemote(p.id, p.name, p.skin | 0)); else if (r.skin !== (p.skin | 0) && !NET.inMatch) { scene.remove(r.mesh); remotes.set(p.id, makeRemote(p.id, p.name, p.skin | 0)); } else if (r.name !== p.name) { r.name = p.name; nameTag(r); } } renderRoom(); };
@@ -1241,7 +1241,7 @@ rm.copy.addEventListener('click', async () => { const link = `${location.origin}
 for (const b of document.querySelectorAll('.mode')) b.addEventListener('click', () => { if (G.mode === 'kb' && P.skinSel === 0 && heroTaken()) pickSkin(1); else if (NET.on) netSend({ t: 'hello', name: P.name, mode: G.mode, skin: mySkin() }); heroName(); });
 function pickSkin(n, quiet) { P.skinSel = [0, 1, 2, 3].includes(n) ? n : 0; if (P.skinSel === 0 && heroTaken()) P.skinSel = 1; store.set('dmr.skin', P.skinSel); for (const b of document.querySelectorAll('.skin')) b.setAttribute('aria-checked', +b.dataset.skin === P.skinSel); applySkin(); if (NET.on && !quiet) netSend({ t: 'hello', name: P.name, mode: G.mode, skin: mySkin() }); heroName(); }
 for (const b of document.querySelectorAll('.skin')) b.addEventListener('click', () => pickSkin(+b.dataset.skin));
-pickSkin(+store.get('dmr.skin') || 0);
+pickSkin(+store.get('dmr.skin') || 0); heroName();
 renderRoom(''); if (cleanCode(qs.get('room')).length >= 4) { rm.code.value = cleanCode(qs.get('room')); joinRoom(rm.code.value); }
 
 /* ---------- main loop ---------- */
