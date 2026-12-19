@@ -41,11 +41,16 @@ export class Room {
   list() { return [...this.clients.values()].map((c) => ({ id: c.id, name: c.name, mode: c.mode, skin: c.skin, in: c.in })); }
   send(c, o) { try { c.ws.send(typeof o === 'string' ? o : JSON.stringify(o)); } catch (e) { /* closing */ } }
   all(o, except) { const s = JSON.stringify(o); for (const c of this.clients.values()) if (c !== except && c.ready) this.send(c, s); }
+  /* DeadManRolln (skin 0) is one of a kind: when the host plays him, everyone else is moved to a rival */
+  oneHero() {
+    const h = this.clients.get(this.host); if (this.phase !== 'lobby' || !h || !h.ready || h.skin !== 0) return;
+    for (const c of this.clients.values()) if (c !== h && c.ready && c.skin === 0) { c.skin = 1; this.all({ t: 'join', id: c.id, name: c.name, mode: c.mode, skin: c.skin, in: c.in }); }
+  }
   pickHost() {
     const cur = this.clients.get(this.host); if (cur && cur.ready && !cur.afk) return;
     const pool = [...this.clients.values()].filter((c) => c.ready), inMatch = pool.filter((c) => c.in);
     const from = this.phase === 'match' && inMatch.length ? inMatch : pool, next = from.find((c) => !c.afk) || (cur && cur.ready ? cur : from[0]);
-    const id = next ? next.id : 0; if (id !== this.host) { this.host = id; this.all({ t: 'host', id }); }
+    const id = next ? next.id : 0; if (id !== this.host) { this.host = id; this.all({ t: 'host', id }); this.oneHero(); }
   }
   reg(path) { if (!this.code) return; this.touched = Date.now(); const r = this.env.REGISTRY.get(this.env.REGISTRY.idFromName('all')); const h = this.clients.get(this.host), n = [...this.clients.values()].filter((c) => c.ready).length; r.fetch('https://reg/' + path + '?code=' + this.code + '&n=' + n + '&phase=' + this.phase + '&host=' + encodeURIComponent(h ? h.name : '')).catch(() => {}); }
   async fetch(req) {
@@ -65,7 +70,8 @@ export class Room {
     if (m.t === 'hello') {
       c.name = cleanName(m.name); c.mode = ['link', 'kb', 'touch', 'mind'].includes(m.mode) ? m.mode : 'kb'; c.skin = [1, 2, 3].includes(m.skin) ? m.skin : 0;
       if (!c.ready) { c.ready = true; if (!this.clients.get(this.host)) this.host = c.id; this.send(c, { t: 'welcome', id: c.id, host: this.host, phase: this.phase, opts: this.opts, name: c.name, players: this.list() }); }
-      this.all({ t: 'join', id: c.id, name: c.name, mode: c.mode, skin: c.skin, in: c.in }, c); this.pickHost(); this.reg('claim'); return;
+      { const h = this.clients.get(this.host); if (this.phase === 'lobby' && h && h !== c && h.ready && h.skin === 0 && c.skin === 0) c.skin = 1; }
+      this.all({ t: 'join', id: c.id, name: c.name, mode: c.mode, skin: c.skin, in: c.in }); this.pickHost(); this.oneHero(); this.reg('claim'); return;
     }
     if (!c.ready) return;
     if (m.t === 's') { if (!c.in) return; m.i = c.id; const s = JSON.stringify(m); for (const o of this.clients.values()) if (o !== c && o.in) this.send(o, s); return; }

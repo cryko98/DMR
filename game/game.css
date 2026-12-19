@@ -277,3 +277,5 @@ body.touchmode #prompt { bottom: 34%; }
 .skin__pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .skins { align-items: stretch; }
 .skin { align-content: start; }
+.skin:disabled { opacity: .4; cursor: not-allowed; border-color: #ffffff1a; }
+.skin:disabled small { color: var(--gold); }
