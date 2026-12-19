@@ -6,7 +6,7 @@ import { EffectComposer } from './vendor/post/EffectComposer.js';
 import { RenderPass } from './vendor/post/RenderPass.js';
 import { UnrealBloomPass } from './vendor/post/UnrealBloomPass.js';
 import { OutputPass } from './vendor/post/OutputPass.js';
-import { NET, MAX_PLAYERS, join as netJoin, leave as netLeave, send as netSend, cleanName, cleanCode, randomName, newCode, seeded } from './net.js';
+import { NET, MAX_PLAYERS, openRooms, join as netJoin, leave as netLeave, send as netSend, cleanName, cleanCode, randomName, newCode, seeded } from './net.js';
 import { makeAirship, makeCrate, makeShard, makeRing, makeRocket, RIVALS, FX } from './models.js';
 
 const $ = (s) => document.querySelector(s);
@@ -1142,11 +1142,11 @@ NET.cb.state = (m) => {
   if (m.e) for (const e of m.e) { try { netEvent(e, m.i); } catch (err) { console.error('net event', e, err); } }
 };
 /* room menu */
-const rm = { nick: $('#nick'), off: $('#roomOff'), on: $('#roomOn'), id: $('#roomId'), count: $('#roomCount'), list: $('#roomList'), msg: $('#roomMsg'), wait: $('#roomWait'), go: $('#btnStartRoom'), fill: $('#roomFill'), fillRow: $('#roomFillRow'), code: $('#roomCode'), copy: $('#btnCopy') };
+const rm = { open: $('#roomsOpen'), openList: $('#roomsList'), openNote: $('#roomsNote'), nick: $('#nick'), off: $('#roomOff'), on: $('#roomOn'), id: $('#roomId'), count: $('#roomCount'), list: $('#roomList'), msg: $('#roomMsg'), wait: $('#roomWait'), go: $('#btnStartRoom'), fill: $('#roomFill'), fillRow: $('#roomFillRow'), code: $('#roomCode'), copy: $('#btnCopy') };
 const MODE_TAG = { link: 'NEURALINK', kb: 'KEYBOARD', touch: 'MOBILE', mind: 'CURSOR' }, qs = new URLSearchParams(location.search);
 function setName(n, keep) { P.name = cleanName(n) || randomName(); rm.nick.value = P.name; if (keep !== false) store.set('dmr.name', P.name); if (NET.on) netSend({ t: 'hello', name: P.name, mode: G.mode }); }
 function renderRoom(msg) {
-  const inRoom = NET.on; rm.off.hidden = inRoom; rm.on.hidden = !inRoom; ui.play.hidden = inRoom; if (msg !== undefined) rm.msg.textContent = msg;
+  const inRoom = NET.on; rm.off.hidden = inRoom; rm.on.hidden = !inRoom; ui.play.hidden = inRoom; rm.open.hidden = inRoom; if (!inRoom) listRooms(); if (msg !== undefined) rm.msg.textContent = msg;
   if (!inRoom) return;
   rm.id.textContent = NET.code; rm.count.textContent = `${NET.players.size}/${MAX_PLAYERS}`; rm.list.textContent = '';
   for (const p of NET.players.values()) { const li = document.createElement('li'), b = document.createElement('b'), sp = document.createElement('span'); b.textContent = p.name + (p.id === NET.id ? ' (you)' : ''); b.style.color = p.id === NET.id ? '#fff' : '#' + R_COL[p.id % R_COL.length].toString(16).padStart(6, '0'); sp.textContent = MODE_TAG[p.mode] || ''; li.append(b, sp); if (p.id === NET.hostId) { const i = document.createElement('i'); i.textContent = 'HOST'; li.append(i); } rm.list.append(li); }
@@ -1154,6 +1154,17 @@ function renderRoom(msg) {
   rm.go.hidden = !NET.host || busy; rm.go.disabled = !can; rm.fillRow.hidden = !NET.host || busy;
   rm.wait.textContent = busy ? (NET.inMatch ? 'Match in progress.' : 'Match in progress · you are in for the next round.') : NET.host ? (can ? 'You are the host. Start when everyone is in.' : 'Invite a friend or turn the bots on to start.') : 'Waiting for the host to start the match…';
 }
+/* the open rooms anyone can walk into */
+let roomsBusy = false;
+async function listRooms() {
+  if (roomsBusy || NET.on || ui.menu.hidden || document.hidden) return; roomsBusy = true; const d = await openRooms(); roomsBusy = false; if (NET.on) return;
+  rm.openList.textContent = ''; if (!d) { rm.openNote.textContent = 'Could not load the room list.'; return; }
+  rm.openNote.textContent = d.rooms.length ? `${d.rooms.length} of ${d.max} rooms open` : 'No open rooms right now. Create one and it shows up here for everyone.';
+  for (const r of d.rooms) { const li = document.createElement('li'), b = document.createElement('b'), sp = document.createElement('span'), em = document.createElement('em'), bt = document.createElement('button'), full = r.n >= MAX_PLAYERS;
+    b.textContent = cleanCode(r.code); sp.textContent = cleanName(r.host) ? cleanName(r.host) + "'s room" : 'Open room'; em.textContent = `${r.n}/${MAX_PLAYERS} · ${r.phase === 'match' ? 'IN MATCH' : 'IN LOBBY'}`; em.className = r.phase === 'match' ? 'busy' : '';
+    bt.type = 'button'; bt.className = 'alt'; bt.textContent = full ? 'FULL' : 'JOIN'; bt.disabled = full; bt.addEventListener('click', () => joinRoom(r.code)); li.append(b, sp, em, bt); rm.openList.append(li); }
+}
+setInterval(listRooms, 5000);
 function netCleanup() { if (G.state === 'menu') return; clearMatch(); G.state = 'menu'; hero.visible = true; P.alive = true; musicDuel(false); prompt(''); }
 function toRoom() { ui.end.hidden = true; ui.pause.hidden = true; ui.hud.hidden = true; ui.menu.hidden = false; document.body.classList.remove('playing'); if (document.pointerLockElement) document.exitPointerLock(); if (!NET.inMatch) netCleanup(); renderRoom(); }
 function dropRemotes() { for (const r of remotes.values()) scene.remove(r.mesh); bots = bots.filter((b) => !b.remote); remotes.clear(); }

@@ -107,6 +107,7 @@
       <div class="online__head"><b>PLAY ONLINE</b><span>private rooms · up to 10 players · every control mode plays together</span></div>
       <div class="online__row"><label for="nick">NICKNAME</label><input id="nick" maxlength="16" autocomplete="off" spellcheck="false"><button type="button" class="alt" id="nickRnd">RANDOM</button></div>
       <div class="online__row" id="roomOff"><button type="button" class="alt alt--room" id="btnCreate">CREATE ROOM</button><i>or</i><input id="roomCode" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false"><button type="button" class="alt" id="btnJoin">JOIN</button></div>
+      <div class="rooms" id="roomsOpen"><div class="rooms__head"><b>OPEN ROOMS</b><span id="roomsNote">Loading…</span></div><ul class="rooms__list" id="roomsList"></ul></div>
       <div class="room" id="roomOn" hidden>
         <div class="room__top"><span>ROOM <b id="roomId">----</b></span><em id="roomCount">1/10</em><button type="button" class="alt" id="btnCopy">COPY INVITE LINK</button></div>
         <ul class="room__list" id="roomList"></ul>

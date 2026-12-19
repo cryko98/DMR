@@ -3,6 +3,7 @@
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 export const SERVER = LOCAL ? `ws://${location.hostname}:8787` : 'wss://dmr-rooms.dmr-rooms.workers.dev';
 export const MAX_PLAYERS = 10;
+export const openRooms = async () => { try { const r = await fetch(SERVER.replace(/^ws/, 'http') + '/rooms', { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch (e) { return null; } };
 export const NET = { on: false, id: 0, hostId: 0, code: '', phase: 'lobby', inMatch: false, seed: 1, fill: true, players: new Map(), ws: null, cb: {}, get host() { return this.on && this.id === this.hostId; } };
 
 const BAD = ['fuck', 'shit', 'nigg', 'fag', 'cunt', 'bitch', 'rape', 'hitler', 'nazi', 'kike', 'retard', 'whore', 'slut', 'dick', 'cock', 'pussy'];

@@ -8,6 +8,8 @@ const cleanName = (s) => { let n = String(s || '').replace(/[^A-Za-z0-9_ .\-]/g,
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), m = url.pathname.match(/^\/room\/([A-Z0-9]{4,6})$/);
+    const origin0 = req.headers.get('Origin') || '', cors = ORIGINS.some((r) => r.test(origin0)) ? { 'Access-Control-Allow-Origin': origin0, Vary: 'Origin' } : {};
+    if (url.pathname === '/rooms') { /* the open rooms, for the menu */ const list = await (await env.REGISTRY.get(env.REGISTRY.idFromName('all')).fetch('https://reg/list')).text(); return new Response(list, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors } }); }
     if (!m) return new Response('DMR rooms: ok', { status: 200 });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected a websocket', { status: 426 });
     const origin = req.headers.get('Origin') || '';
@@ -25,10 +27,12 @@ export class Registry {
   constructor() { this.rooms = new Map(); }
   async fetch(req) {
     const url = new URL(req.url), code = url.searchParams.get('code'), now = Date.now();
-    for (const [k, t] of this.rooms) if (now - t > ROOM_TTL) this.rooms.delete(k);
+    for (const [k, r] of this.rooms) if (now - r.t > ROOM_TTL) this.rooms.delete(k);
+    if (url.pathname === '/list') return Response.json({ max: MAX_ROOMS, rooms: [...this.rooms].filter(([, r]) => r.n > 0).map(([c, r]) => ({ code: c, n: r.n, phase: r.phase, host: r.host })) });
     if (url.pathname === '/release') { this.rooms.delete(code); return Response.json({ ok: true }); }
-    if (!this.rooms.has(code) && this.rooms.size >= MAX_ROOMS) return Response.json({ ok: false });
-    this.rooms.set(code, now); return Response.json({ ok: true, open: this.rooms.size });
+    const old = this.rooms.get(code); if (!old && this.rooms.size >= MAX_ROOMS) return Response.json({ ok: false });
+    const q = url.searchParams, r = old || { n: 0, phase: 'lobby', host: '' }; r.t = now; if (q.has('n')) { r.n = +q.get('n') || 0; r.phase = q.get('phase') === 'match' ? 'match' : 'lobby'; r.host = (q.get('host') || '').slice(0, 16); }
+    this.rooms.set(code, r); return Response.json({ ok: true, open: this.rooms.size });
   }
 }
 
@@ -43,7 +47,7 @@ export class Room {
     const from = this.phase === 'match' && inMatch.length ? inMatch : pool, next = from.find((c) => !c.afk) || (cur && cur.ready ? cur : from[0]);
     const id = next ? next.id : 0; if (id !== this.host) { this.host = id; this.all({ t: 'host', id }); }
   }
-  reg(path) { if (!this.code) return; this.touched = Date.now(); const r = this.env.REGISTRY.get(this.env.REGISTRY.idFromName('all')); r.fetch('https://reg/' + path + '?code=' + this.code).catch(() => {}); }
+  reg(path) { if (!this.code) return; this.touched = Date.now(); const r = this.env.REGISTRY.get(this.env.REGISTRY.idFromName('all')); const h = this.clients.get(this.host), n = [...this.clients.values()].filter((c) => c.ready).length; r.fetch('https://reg/' + path + '?code=' + this.code + '&n=' + n + '&phase=' + this.phase + '&host=' + encodeURIComponent(h ? h.name : '')).catch(() => {}); }
   async fetch(req) {
     this.code = req.headers.get('x-room') || this.code;
     const pair = new WebSocketPair(), ws = pair[1]; ws.accept();
@@ -61,7 +65,7 @@ export class Room {
     if (m.t === 'hello') {
       c.name = cleanName(m.name); c.mode = ['link', 'kb', 'touch', 'mind'].includes(m.mode) ? m.mode : 'kb';
       if (!c.ready) { c.ready = true; if (!this.clients.get(this.host)) this.host = c.id; this.send(c, { t: 'welcome', id: c.id, host: this.host, phase: this.phase, opts: this.opts, name: c.name, players: this.list() }); }
-      this.all({ t: 'join', id: c.id, name: c.name, mode: c.mode, in: c.in }, c); this.pickHost(); return;
+      this.all({ t: 'join', id: c.id, name: c.name, mode: c.mode, in: c.in }, c); this.pickHost(); this.reg('claim'); return;
     }
     if (!c.ready) return;
     if (m.t === 's') { if (!c.in) return; m.i = c.id; const s = JSON.stringify(m); for (const o of this.clients.values()) if (o !== c && o.in) this.send(o, s); return; }
@@ -69,16 +73,16 @@ export class Room {
       if (c.id !== this.host || this.phase !== 'lobby') return;
       this.phase = 'match'; this.opts = { seed: (m.seed >>> 0) || 1, fill: !!m.fill, diff: ['easy', 'normal', 'hard'].includes(m.diff) ? m.diff : 'normal' };
       for (const o of this.clients.values()) o.in = o.ready;
-      this.all({ t: 'start', ...this.opts, players: this.list() }); return;
+      this.all({ t: 'start', ...this.opts, players: this.list() }); this.reg('claim'); return;
     }
     if (m.t === 'end') { if (c.id !== this.host || this.phase !== 'match') return; this.endMatch(); return; }
     if (m.t === 'afk') { c.afk = !!m.v; this.pickHost(); return; }
   }
-  endMatch() { this.phase = 'lobby'; for (const o of this.clients.values()) o.in = false; this.all({ t: 'end' }); }
+  endMatch() { this.phase = 'lobby'; for (const o of this.clients.values()) o.in = false; this.all({ t: 'end' }); this.reg('claim'); }
   onClose(c) {
     if (!this.clients.delete(c.id)) return;
     if (c.ready) this.all({ t: 'leave', id: c.id });
     if (this.phase === 'match' && ![...this.clients.values()].some((o) => o.in)) this.endMatch();
-    if (!this.clients.size) { this.phase = 'lobby'; this.host = 0; this.opts = null; this.reg('release'); } else this.pickHost();
+    if (!this.clients.size) { this.phase = 'lobby'; this.host = 0; this.opts = null; this.reg('release'); } else { this.pickHost(); this.reg('claim'); }
   }
 }

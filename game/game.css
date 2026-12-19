@@ -245,3 +245,15 @@ body.touchmode #prompt { bottom: 34%; }
 .room__wait, .online__msg { margin: 0; font: 500 11px var(--mono); letter-spacing: .05em; color: #cfc9ea; text-align: center; min-height: 1.3em; }
 .online__msg:empty { display: none; }
 .online__msg { color: var(--gold); }
+.rooms { display: grid; gap: 8px; }
+.rooms__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.rooms__head b { font: 800 11px var(--disp); letter-spacing: .06em; color: var(--gold); }
+.rooms__head span { font: 500 10.5px var(--mono); color: #8f89b3; }
+.rooms__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rooms__list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 10px 8px 14px; border-radius: 10px; background: rgba(255,255,255,.05); border: 1px solid #ffffff1c; }
+.rooms__list b { font: 900 15px var(--disp); letter-spacing: .12em; color: #fff; }
+.rooms__list span { font: 600 12px var(--mono); color: #cfc9ea; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rooms__list em { font: 600 10px var(--mono); font-style: normal; letter-spacing: .1em; color: #7dff8a; }
+.rooms__list em.busy { color: var(--gold); }
+.rooms__list .alt { border-color: var(--cy); color: var(--cy); padding: 9px 18px; }
+.rooms__list .alt:disabled { opacity: .4; pointer-events: none; }
