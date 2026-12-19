@@ -257,3 +257,10 @@ body.touchmode #prompt { bottom: 34%; }
 .rooms__list em.busy { color: var(--gold); }
 .rooms__list .alt { border-color: var(--cy); color: var(--cy); padding: 9px 18px; }
 .rooms__list .alt:disabled { opacity: .4; pointer-events: none; }
+.skins label { flex-basis: 100%; }
+.skin { flex: 1 1 120px; padding: 9px 10px; border-radius: 11px; border: 1.5px solid #ffffff26; background: rgba(0,0,0,.35); display: grid; gap: 3px; text-align: left; transition: border-color .15s; }
+.skin b { font: 800 11.5px var(--disp); letter-spacing: .03em; }
+.skin small { font: 500 9.5px/1.3 var(--mono); color: #8f89b3; }
+.skin:hover { border-color: #ffffff66; }
+.skin[aria-checked="true"] { border-color: var(--cy); box-shadow: 0 0 0 3px rgba(30,242,255,.12); }
+.skin[aria-checked="true"] b { color: var(--cy); }

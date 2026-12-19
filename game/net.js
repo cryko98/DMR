@@ -19,16 +19,16 @@ export const seeded = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Mat
 const call = (k, ...a) => { const f = NET.cb[k]; if (f) try { f(...a); } catch (e) { console.error('net', k, e); } };
 export const send = (o) => { const w = NET.ws; if (w && w.readyState === 1) w.send(JSON.stringify(o)); };
 export function leave() { const w = NET.ws; NET.ws = null; if (w) try { w.close(); } catch (e) { /* already closed */ } const was = NET.on || NET.inMatch; NET.on = false; NET.inMatch = false; NET.id = 0; NET.hostId = 0; NET.code = ''; NET.phase = 'lobby'; NET.players.clear(); if (was) call('closed', ''); }
-export function join(code, name, mode) {
+export function join(code, name, mode, skin = 0) {
   leave(); let refused = '';
   const ws = new WebSocket(`${SERVER}/room/${code}`); NET.ws = ws; NET.code = code; call('status', 'connecting');
-  ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', name, mode }));
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', name, mode, skin }));
   ws.onmessage = (e) => {
     if (NET.ws !== ws) return; let m; try { m = JSON.parse(e.data); } catch (err) { return; }
     switch (m.t) {
       case 's': call('state', m); break;
       case 'welcome': NET.on = true; NET.id = m.id; NET.hostId = m.host; NET.phase = m.phase; NET.players.clear(); for (const p of m.players) NET.players.set(p.id, p); if (document.hidden) send({ t: 'afk', v: true }); call('welcome', m); call('room'); break;
-      case 'join': NET.players.set(m.id, { id: m.id, name: m.name, mode: m.mode, in: m.in }); call('room'); break;
+      case 'join': NET.players.set(m.id, { id: m.id, name: m.name, mode: m.mode, skin: m.skin | 0, in: m.in }); call('room'); break;
       case 'leave': NET.players.delete(m.id); call('left', m.id); call('room'); break;
       case 'host': NET.hostId = m.id; call('room'); break;
       case 'start': NET.phase = 'match'; NET.seed = m.seed; NET.fill = m.fill; NET.players.clear(); for (const p of m.players) NET.players.set(p.id, p); NET.inMatch = true; call('start', m); call('room'); break;

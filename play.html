@@ -106,6 +106,12 @@
     <div class="online" id="online">
       <div class="online__head"><b>PLAY ONLINE</b><span>open rooms · up to 10 players · every control mode plays together</span></div>
       <div class="online__row"><label for="nick">NICKNAME</label><input id="nick" maxlength="16" autocomplete="off" spellcheck="false"><button type="button" class="alt" id="nickRnd">RANDOM</button></div>
+      <div class="online__row skins" role="radiogroup" aria-label="Character"><label>CHARACTER</label>
+        <button type="button" class="skin" data-skin="0" role="radio"><b>ROCKET CHAIR</b><small>rolls, jumps and flies</small></button>
+        <button type="button" class="skin" data-skin="1" role="radio"><b>BEAR</b><small>on foot · jump only</small></button>
+        <button type="button" class="skin" data-skin="2" role="radio"><b>JEET</b><small>on foot · jump only</small></button>
+        <button type="button" class="skin" data-skin="3" role="radio"><b>RUGGER</b><small>on foot · jump only</small></button>
+      </div>
       <div class="online__row" id="roomOff"><button type="button" class="alt alt--room" id="btnCreate">CREATE ROOM</button><i>or</i><input id="roomCode" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false"><button type="button" class="alt" id="btnJoin">JOIN</button></div>
       <div class="rooms" id="roomsOpen"><div class="rooms__head"><b>OPEN ROOMS</b><span id="roomsNote">Loading…</span></div><ul class="rooms__list" id="roomsList"></ul></div>
       <div class="room" id="roomOn" hidden>

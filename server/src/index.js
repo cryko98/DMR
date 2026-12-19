@@ -38,7 +38,7 @@ export class Registry {
 
 export class Room {
   constructor(state, env) { this.env = env; this.code = ''; this.touched = Date.now(); this.clients = new Map(); this.next = 1; this.host = 0; this.phase = 'lobby'; this.opts = null; }
-  list() { return [...this.clients.values()].map((c) => ({ id: c.id, name: c.name, mode: c.mode, in: c.in })); }
+  list() { return [...this.clients.values()].map((c) => ({ id: c.id, name: c.name, mode: c.mode, skin: c.skin, in: c.in })); }
   send(c, o) { try { c.ws.send(typeof o === 'string' ? o : JSON.stringify(o)); } catch (e) { /* closing */ } }
   all(o, except) { const s = JSON.stringify(o); for (const c of this.clients.values()) if (c !== except && c.ready) this.send(c, s); }
   pickHost() {
@@ -52,7 +52,7 @@ export class Room {
     this.code = req.headers.get('x-room') || this.code;
     const pair = new WebSocketPair(), ws = pair[1]; ws.accept();
     if (this.clients.size >= MAX_PLAYERS) { ws.send(JSON.stringify({ t: 'full' })); ws.close(4001, 'room full'); return new Response(null, { status: 101, webSocket: pair[0] }); }
-    const c = { ws, id: this.next++, name: '', mode: '', in: false, ready: false, afk: false, n: 0, sec: 0 }; this.clients.set(c.id, c);
+    const c = { ws, id: this.next++, name: '', mode: '', skin: 0, in: false, ready: false, afk: false, n: 0, sec: 0 }; this.clients.set(c.id, c);
     ws.addEventListener('message', (e) => this.onMessage(c, e.data));
     const bye = () => this.onClose(c); ws.addEventListener('close', bye); ws.addEventListener('error', bye);
     return new Response(null, { status: 101, webSocket: pair[0] });
@@ -63,9 +63,9 @@ export class Room {
     if (Date.now() - this.touched > 60000) this.reg('claim');
     let m; try { m = JSON.parse(data); } catch (e) { return; } if (!m || typeof m !== 'object') return;
     if (m.t === 'hello') {
-      c.name = cleanName(m.name); c.mode = ['link', 'kb', 'touch', 'mind'].includes(m.mode) ? m.mode : 'kb';
+      c.name = cleanName(m.name); c.mode = ['link', 'kb', 'touch', 'mind'].includes(m.mode) ? m.mode : 'kb'; c.skin = [1, 2, 3].includes(m.skin) ? m.skin : 0;
       if (!c.ready) { c.ready = true; if (!this.clients.get(this.host)) this.host = c.id; this.send(c, { t: 'welcome', id: c.id, host: this.host, phase: this.phase, opts: this.opts, name: c.name, players: this.list() }); }
-      this.all({ t: 'join', id: c.id, name: c.name, mode: c.mode, in: c.in }, c); this.pickHost(); this.reg('claim'); return;
+      this.all({ t: 'join', id: c.id, name: c.name, mode: c.mode, skin: c.skin, in: c.in }, c); this.pickHost(); this.reg('claim'); return;
     }
     if (!c.ready) return;
     if (m.t === 's') { if (!c.in) return; m.i = c.id; const s = JSON.stringify(m); for (const o of this.clients.values()) if (o !== c && o.in) this.send(o, s); return; }

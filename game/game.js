@@ -44,6 +44,9 @@ let aiBots = [], netQuiet = false; const remotes = new Map(), netQ = [];
 const netEv = (e) => { if (NET.inMatch) netQ.push(e); };
 const keyOf = (e) => e === P ? NET.id : e.remote ? e.id : 'b' + e.idx;
 const entOf = (k) => k === NET.id ? P : typeof k === 'number' ? (remotes.get(k) || null) : typeof k === 'string' ? (aiBots[+k.slice(1)] || null) : null;
+/* online you can play on foot as one of the rivals: same guns, but they jump and cannot fly */
+let alt = null, altSkin = 0;
+function applySkin() { P.skin = NET.on ? (P.skinSel || 0) : 0; if (P.skin === altSkin) return; if (alt) scene.remove(alt); alt = null; altSkin = P.skin; if (P.skin) { alt = makeRival(RIVALS[P.skin - 1]); if (alt.userData.glow) alt.userData.glow.visible = false; scene.add(alt); } }
 const puppet = (b) => b.remote || (NET.inMatch && !NET.host);
 const r1 = (n) => Math.round(n * 10) / 10, r2 = (n) => Math.round(n * 100) / 100;
 const shipS = { pos: new THREE.Vector3(-150, 120, 0), dir: new THREE.Vector3(1, 0, 0), a: 0 };
@@ -312,7 +315,7 @@ const holdFire = () => HOLDFIRE || G.mode === 'link'; /* Neuralink mode always l
 /* Neuralink mode: the middle (wheel) click rolls the chair, and the right click (whatever is bound to Aim) flies instead of zooming */
 const isLink = () => G.mode === 'link', rollCode = (code) => bound('fwd', code) || (code === 'Mouse1' && !ACTIONS.some(([k]) => bound(k, code)));
 const flyCode = (code) => bound('aim', code) || bound('jump', code);
-const actLabel = (k, label) => !isLink() ? label : k === 'aim' ? 'Jump · x2 fly' : k === 'fwd' ? 'Roll forward / stop' : label;
+const actLabel = (k, label) => !isLink() ? label : k === 'aim' ? (P.skin ? 'Jump' : 'Jump · x2 fly') : k === 'fwd' ? 'Roll forward / stop' : label;
 const down = (act) => BIND[act].some((c) => keys[c]), bound = (act, code) => BIND[act].includes(code);
 const adsOn = () => G.state === 'play' && G.mode === 'kb' && down('aim');
 const codeName = (c) => !c ? '—' : c === 'Mouse0' ? 'LMB' : c === 'Mouse2' ? 'RMB' : c === 'Mouse1' ? 'MMB' : c.startsWith('Mouse') ? 'M' + (+c.slice(5) + 1) : c.startsWith('Pad') ? 'PAD ' + c.slice(3) : c.replace(/^Key|^Digit/, '').replace('ShiftLeft', 'Shift').replace('ShiftRight', 'R Shift').replace('ControlLeft', 'Ctrl').replace('AltLeft', 'Alt').replace('ArrowUp', '↑').replace('ArrowDown', '↓').replace('ArrowLeft', '←').replace('ArrowRight', '→');
@@ -340,7 +343,7 @@ function press(code) {
       if (flyCode(code) && G.state === 'play') { /* one click jumps, a second click right after it takes off and keeps flying, and a click while flying lands */
         const now = performance.now();
         if (latch.jump) { latch.jump = false; latch.flyT = 0; latch.said = 'LAND'; }
-        else if (now - latch.flyT < 550) { latch.jump = true; latch.flyT = 0; latch.said = 'FLY'; }
+        else if (!P.skin && now - latch.flyT < 550) { latch.jump = true; latch.flyT = 0; latch.said = 'FLY'; }
         else { latch.hop = true; latch.flyT = now; latch.said = 'JUMP'; }
       }
     }
@@ -520,7 +523,7 @@ function newMatch0() {
   if (world.resetProps) world.resetProps(); for (const d of decals) { d.t = 0; d.m.visible = false; } for (const q of bits) { q.t = 0; q.m.visible = false; }
   musicDuel(false); TH.n = 0; TH.k = 0; TH.trail.length = 0; TH.x = TH.y = 0; think('CURSOR = AIM');
   G.lockC = null; G.lockT = 0; G.lockCd = 0; G.duel = null; G.beat = 0; G.beatN = 0; P.streak = 0; P.streakT = 0; P.best = 0; P.rapidT = 0; hud.duel.hidden = true; hud.streak.hidden = true;
-  HU.aimPitch = 0; HU.setMode('aim'); hero.visible = true;
+  HU.aimPitch = 0; HU.setMode('aim'); P.gone = false;
   G.state = 'intro';
   prompt(G.mode === 'mind' ? 'CLICK TO DROP<small>or just wait · the ship drops you over the island</small>' : G.mode === 'touch' ? 'TAP TO DROP' : 'PRESS SPACE OR CLICK TO DROP');
 }
@@ -611,7 +614,7 @@ function aimRay() {
 let dirA = 0, dirAng = 0;
 function hitMark() { hud.ret.classList.add('hit'); hitT = 0.09; SFX.hit(); }
 function fireBlaster(lockBot) {
-  P.hand ^= 1; HU.kick[P.hand] = 1; const mz = HU.muzzles[P.hand]; mz.getWorldPosition(v1); mz.userData.flash.material.opacity = 1;
+  P.hand ^= 1; if (alt) { alt.userData.muzzle.getWorldPosition(v1); alt.userData.shoot(); } else { HU.kick[P.hand] = 1; const mz = HU.muzzles[P.hand]; mz.getWorldPosition(v1); mz.userData.flash.material.opacity = 1; }
   let hit = null, wHit = null; const end = v2;
   if (mzLight) { mzLight.position.copy(v1); mzLight.intensity = 36; }
   if (!isTouch) { const s = P.hand ? 1 : -1, cy = Math.cos(P.yaw), sy = Math.sin(P.yaw); bit(v1, cy * s * rand(2, 3.4) - sy * 1.2, rand(2.6, 4.2), -sy * s * rand(2, 3.4) - cy * 1.2, 0.045, 0.045, 0.13, 0xd9a441, 1.5); }
@@ -735,7 +738,7 @@ function updatePlayer(dt) {
   if (boost) P.energy = Math.max(0, P.energy - dt * 0.26); else P.energy = Math.min(1, P.energy + dt * (P.grounded ? 0.2 : 0.06));
   const hop = latch.hop; latch.hop = false;
   if ((jump || hop) && P.grounded) { P.vel.y = 11.5; P.grounded = false; SFX.pad(); }
-  else if (jump && !P.grounded && P.energy > 0.02) { P.vel.y += 34 * dt; P.energy = Math.max(0, P.energy - dt * (G.mode === 'link' ? 0.11 : 0.3)); /* latched flight lasts about nine seconds */
+  else if (jump && !P.grounded && P.energy > 0.02 && !P.skin) { P.vel.y += 34 * dt; P.energy = Math.max(0, P.energy - dt * (G.mode === 'link' ? 0.11 : 0.3)); /* latched flight lasts about nine seconds */
     if (G.mode === 'link') { /* climb steadily, then hold at roof height instead of shooting off into the sky */ const hgt = P.pos.y - world.surf(P.pos.x, P.pos.z), cap = hgt > 11 ? Math.max(-3, (14 - hgt) * 2) : 9; P.vel.y = Math.min(P.vel.y, cap + 27 * dt); } }
   P.vel.y -= 27 * dt; P.vel.y = Math.max(P.vel.y, -45);
   const wasG = P.grounded;
@@ -749,7 +752,7 @@ function updatePlayer(dt) {
   G.lock = mind ? findLock() : touch ? touchLock() : G.mode === 'link' ? linkLock(dt) : null;
   const want = mind ? (!!G.lock || (fireHeld && !rest)) : touch ? !!G.lock : holdFire() ? latch.fire : down('fire');
   if (want && P.fireCd <= 0) { P.fireCd = (mind ? 0.17 : 0.13) * (P.rapidT > 0 ? 0.6 : 1); fireBlaster(G.lock); }
-  if (boost && Math.random() < 0.7) { v1.set(-sy, 0.1, -cy); v2.copy(P.pos).addScaledVector(v1, 1.6).setY(P.pos.y + 0.8); fx.jet(v2, v1, Math.random() < 0.5 ? 0xffa53a : 0xff2bd6, 2, 9, 0.35); }
+  if (boost && !P.skin && Math.random() < 0.7) { v1.set(-sy, 0.1, -cy); v2.copy(P.pos).addScaledVector(v1, 1.6).setY(P.pos.y + 0.8); fx.jet(v2, v1, Math.random() < 0.5 ? 0xffa53a : 0xff2bd6, 2, 9, 0.35); }
 }
 function updateDrop(dt) {
   updateLook(dt, true);
@@ -765,7 +768,7 @@ function updateDrop(dt) {
     for (const r of rings) scene.remove(r.mesh); rings = [];
     fx.wave(P.pos, 0xffffff, 9, 0.5); fx.burst(P.pos, 0xd8d2c0, 50, 10, 0.7, 8); SFX.land(); G.shake = 0.6;
     banner('ROLL OUT', `${bots.filter((b) => b.alive).length} RIVALS · LAST ONE ROLLING WINS`);
-    prompt(G.mode === 'touch' ? 'LEFT THUMB = DRIVE · RIGHT THUMB = AIM<small>the chair fires by itself when the crosshair is on a rival</small>' : G.mode === 'mind' ? 'DRAG LEFT / RIGHT = TURN · UP = ROLL · BOTTOM = REST<small>point at a rival to fire · tap the buttons to boost, launch, surge</small>' : G.mode === 'link' ? 'WHEEL CLICK = ROLL · LEFT CLICK = FIRE · RIGHT CLICK = JUMP<small>right click twice = fly, right click again = land · roll and fire stay on until the next click</small>' : '');
+    prompt(G.mode === 'touch' ? 'LEFT THUMB = DRIVE · RIGHT THUMB = AIM<small>the chair fires by itself when the crosshair is on a rival</small>' : G.mode === 'mind' ? 'DRAG LEFT / RIGHT = TURN · UP = ROLL · BOTTOM = REST<small>point at a rival to fire · tap the buttons to boost, launch, surge</small>' : G.mode === 'link' ? (P.skin ? 'WHEEL CLICK = RUN · LEFT CLICK = FIRE · RIGHT CLICK = JUMP<small>run and fire stay on until the next click</small>' : 'WHEEL CLICK = ROLL · LEFT CLICK = FIRE · RIGHT CLICK = JUMP<small>right click twice = fly, right click again = land · roll and fire stay on until the next click</small>') : '');
   }
 }
 
@@ -946,6 +949,8 @@ function updateHero(dt) {
   HU.setMode(G.state === 'over' && G.won ? 'cheer' : 'aim');
   HU.headYaw = G.state === 'menu' ? Math.sin(G.t * 0.7) * 0.3 : 0;
   HU.tick(dt);
+  hero.visible = !P.gone && !P.skin;
+  if (alt) { alt.visible = !P.gone; alt.position.copy(hero.position); if (G.state === 'drop' || G.state === 'play' || G.state === 'paused' || G.state === 'over') alt.position.y = P.pos.y; alt.rotation.y = hero.rotation.y; alt.userData.tick(dt, G.state === 'play' ? Math.hypot(P.vel.x, P.vel.z) : 0, false); }
   world.sun.position.set(hero.position.x + 70, hero.position.y + 120, hero.position.z + 50); world.sun.target.position.copy(hero.position);
 }
 function updateShip(dt) {
@@ -1034,7 +1039,7 @@ async function shareCard() {
 $('#btnShare').addEventListener('click', shareCard); $('#btnSave').addEventListener('click', saveCard);
 function win() { if (G.state === 'over') return; SFX.win(); banner('#1 LAST MAN ROLLN', 'NOTHING STOPS THE ROLL'); endScreen(true, 1); }
 function lose(from) {
-  if (G.state === 'over') return; P.alive = false; const place = aliveCount() + 1; hero.visible = false; chest(P, v1);
+  if (G.state === 'over') return; P.alive = false; const place = aliveCount() + 1; P.gone = true; chest(P, v1);
   fx.burst(v1, 0x1ef2ff, 70, 13, 1, 9); fx.burst(v1, 0xff2bd6, 50, 10, 1, 9); fx.wave(P.pos, 0xff2bd6, 9, 0.6); SFX.lose(); feed(from && from.name ? from.name : 'THE STORM', P.name, false); netEv(['d', NET.id, from && from !== P ? keyOf(from) : 0]); netFlush(); endScreen(false, place);
 }
 function toggleSound() { soundOn = !soundOn; $('#btnSound').textContent = `Sound: ${soundOn ? 'on' : 'off'}`; }
@@ -1067,14 +1072,16 @@ function nameTag(r) {
   if (r.tag) { r.tag.material.map.dispose(); r.tag.material.map = t; r.tag.material.needsUpdate = true; return; }
   r.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true })); r.tag.scale.set(4.2, 0.79, 1); r.tag.position.y = 4.15; r.mesh.add(r.tag);
 }
-function makeRemote(id, name) {
+function makeRemote(id, name, skin = 0) {
   const g = new THREE.Group(), color = R_COL[id % R_COL.length];
   const bg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x0a0a12, depthTest: false, transparent: true, opacity: 0.75 })); bg.scale.set(1.9, 0.2, 1); bg.position.y = 3.6;
   const fg = new THREE.Sprite(new THREE.SpriteMaterial({ color, depthTest: false })); fg.center.set(0, 0.5); fg.scale.set(1.8, 0.12, 1); fg.position.set(-0.9, 3.6, 0);
   bg.renderOrder = 9; fg.renderOrder = 10; bg.visible = fg.visible = false; g.add(bg, fg);
-  const r = { remote: true, id, name, def: { color }, mesh: g, pos: g.position, yaw: 0, pitch: 0, hp: 100, maxHp: 100, alive: false, in: false, barT: 0, spd: 0, hand: 0, n: new THREE.Vector3(), nv: new THREE.Vector3(), nyaw: 0, nt: 0, fl: 9, hero: null, seen: false, tag: null };
+  const r = { remote: true, id, name, def: { color }, mesh: g, pos: g.position, yaw: 0, pitch: 0, hp: 100, maxHp: 100, alive: false, in: false, skin, body: null, barT: 0, spd: 0, hand: 0, n: new THREE.Vector3(), nv: new THREE.Vector3(), nyaw: 0, nt: 0, fl: 9, hero: null, seen: false, tag: null };
   g.userData = { bar: [bg, fg], muzzle: g, hit() {}, die() {}, shoot() {}, tick() {} };
-  nameTag(r); loadHero().then((h) => { h.rotation.order = 'YXZ'; g.add(h); r.hero = h; });
+  nameTag(r);
+  if (skin) { const body = makeRival(RIVALS[skin - 1]); if (body.userData.glow) body.userData.glow.visible = false; g.add(body); r.body = body; g.userData.hit = () => body.userData.hit(); }
+  else loadHero().then((h) => { h.rotation.order = 'YXZ'; g.add(h); r.hero = h; });
   return r;
 }
 function netPuppet(b, dt) {
@@ -1087,13 +1094,14 @@ function netPuppet(b, dt) {
       if (!(b.fl & 4)) for (const w of U.wheels) w.rotation.x += fwd * dt / 0.46;
       const fl = b.fl & 2 ? 1.5 : Math.abs(fwd) > 2 ? 0.45 : 0.15; for (const f of U.flames) { f.scale.z += (fl * (0.8 + Math.random() * 0.4) - f.scale.z) * 0.4; f.visible = f.scale.z > 0.06; }
       for (const m of U.muzzles) { const fm = m.userData.flash.material; if (fm.opacity > 0) fm.opacity = Math.max(0, fm.opacity - dt * 14); } }
+    if (b.body) b.body.rotation.y = b.yaw;
   } else {
     if (b.nx !== undefined) { const dx = b.nx - b.pos.x, dz = b.nz - b.pos.z; if (dx * dx + dz * dz > 400) { b.pos.x = b.nx; b.pos.z = b.nz; } else { const k = Math.min(1, dt * 10); b.pos.x += dx * k; b.pos.z += dz * k; } b.yaw = angLerp(b.yaw, b.nyaw, Math.min(1, dt * 10)); }
     const q = 0.35, gy = Math.max(world.surf(b.pos.x, b.pos.z), world.surf(b.pos.x + q, b.pos.z), world.surf(b.pos.x - q, b.pos.z), world.surf(b.pos.x, b.pos.z + q), world.surf(b.pos.x, b.pos.z - q));
     b.pos.y = b.pos.y < gy ? gy : Math.max(gy, b.pos.y - 12 * dt); b.mesh.rotation.y = b.yaw;
   }
   const cx = b.pos.x - camera.position.x, cz = b.pos.z - camera.position.z, cd = Math.hypot(cx, cz), vis = cd < 28 || (cd < 320 && (cx * camDir.x + cz * camDir.z) / cd > 0.3);
-  b.mesh.visible = vis; if (vis) { if (b.remote) { if (b.hero) b.hero.userData.tick(dt); } else b.mesh.userData.tick(dt, b.spd || 0, !!b.crouch); }
+  b.mesh.visible = vis; if (vis) { if (b.remote) { if (b.hero) b.hero.userData.tick(dt); else if (b.body) b.body.userData.tick(dt, b.fl & 8 ? 0 : b.spd, false); } else b.mesh.userData.tick(dt, b.spd || 0, !!b.crouch); }
   const [bg, fg] = b.mesh.userData.bar; b.barT -= dt; bg.visible = fg.visible = b.barT > 0; if (b.barT > 0) fg.scale.x = 1.8 * clamp(b.hp / b.maxHp, 0, 1);
 }
 let netT = 0, netN = 0, netEndT = 0, netSeen = 0;
@@ -1123,7 +1131,7 @@ setInterval(() => { if (NET.inMatch && performance.now() - netSeen > 400) { netF
 function netEvent(e, from) {
   const k = e[0];
   if (k === 'sh') { v1.set(e[1], e[2], e[3]); v2.set(e[4], e[5], e[6]); fx.tracer(v1, v2, e[7]); const d = v1.distanceTo(P.pos); if (d < 90) SFX.botShot(1 - d / 90);
-    const sh = entOf(e[8] || from); if (sh && sh.remote) { if (sh.hero) { const U = sh.hero.userData; sh.hand ^= 1; U.kick[sh.hand] = 1; U.muzzles[sh.hand].userData.flash.material.opacity = 1; } } else if (sh && sh !== P) sh.mesh.userData.shoot(); }
+    const sh = entOf(e[8] || from); if (sh && sh.remote) { if (sh.body) sh.body.userData.shoot(); else if (sh.hero) { const U = sh.hero.userData; sh.hand ^= 1; U.kick[sh.hand] = 1; U.muzzles[sh.hand].userData.flash.material.opacity = 1; } } else if (sh && sh !== P) sh.mesh.userData.shoot(); }
   else if (k === 'h') { const by = entOf(e[3]); if (e[1] === NET.id) hurtPlayer(e[2], by); else { const b = entOf(e[1]); if (b && b.alive) { if (NET.host && !b.remote) hurtBot(b, e[2], by); else { b.barT = 3; b.mesh.userData.hit(); } } } }
   else if (k === 'd') { const who = entOf(e[1]); if (who && who !== P && who.alive) killBot(who, entOf(e[2])); }
   else if (k === 'c') { const c = crates[e[1]]; if (c && c.alive) { c.alive = false; scene.remove(c.mesh); } }
@@ -1144,7 +1152,7 @@ NET.cb.state = (m) => {
 /* room menu */
 const rm = { open: $('#roomsOpen'), openList: $('#roomsList'), openNote: $('#roomsNote'), nick: $('#nick'), off: $('#roomOff'), on: $('#roomOn'), id: $('#roomId'), count: $('#roomCount'), list: $('#roomList'), msg: $('#roomMsg'), wait: $('#roomWait'), go: $('#btnStartRoom'), fill: $('#roomFill'), fillRow: $('#roomFillRow'), code: $('#roomCode'), copy: $('#btnCopy') };
 const MODE_TAG = { link: 'NEURALINK', kb: 'KEYBOARD', touch: 'MOBILE', mind: 'CURSOR' }, qs = new URLSearchParams(location.search);
-function setName(n, keep) { P.name = cleanName(n) || randomName(); rm.nick.value = P.name; if (keep !== false) store.set('dmr.name', P.name); if (NET.on) netSend({ t: 'hello', name: P.name, mode: G.mode }); }
+function setName(n, keep) { P.name = cleanName(n) || randomName(); rm.nick.value = P.name; if (keep !== false) store.set('dmr.name', P.name); if (NET.on) netSend({ t: 'hello', name: P.name, mode: G.mode, skin: P.skinSel || 0 }); }
 function renderRoom(msg) {
   const inRoom = NET.on; rm.off.hidden = inRoom; rm.on.hidden = !inRoom; ui.play.hidden = inRoom; rm.open.hidden = inRoom; if (!inRoom) listRooms(); if (msg !== undefined) rm.msg.textContent = msg;
   if (!inRoom) return;
@@ -1165,16 +1173,16 @@ async function listRooms() {
     bt.type = 'button'; bt.className = 'alt'; bt.textContent = full ? 'FULL' : 'JOIN'; bt.disabled = full; bt.addEventListener('click', () => joinRoom(r.code)); li.append(b, sp, em, bt); rm.openList.append(li); }
 }
 setInterval(listRooms, 5000);
-function netCleanup() { if (G.state === 'menu') return; clearMatch(); G.state = 'menu'; hero.visible = true; P.alive = true; musicDuel(false); prompt(''); }
+function netCleanup() { if (G.state === 'menu') return; clearMatch(); G.state = 'menu'; P.gone = false; P.alive = true; musicDuel(false); prompt(''); }
 function toRoom() { ui.end.hidden = true; ui.pause.hidden = true; ui.hud.hidden = true; ui.menu.hidden = false; document.body.classList.remove('playing'); if (document.pointerLockElement) document.exitPointerLock(); if (!NET.inMatch) netCleanup(); renderRoom(); }
 function dropRemotes() { for (const r of remotes.values()) scene.remove(r.mesh); bots = bots.filter((b) => !b.remote); remotes.clear(); }
-function joinRoom(code) { code = cleanCode(code); if (code.length < 4) { renderRoom('Type the 4-letter room code first.'); return; } audioInit(); setName(rm.nick.value); renderRoom('Connecting…'); netJoin(code, P.name, G.mode); }
-NET.cb.welcome = (m) => { if (m.name && m.name !== P.name) { P.name = m.name; rm.nick.value = m.name; } try { history.replaceState(null, '', '?room=' + NET.code); } catch (e) { /* file:// */ } rm.msg.textContent = ''; };
-NET.cb.room = () => { for (const p of NET.players.values()) { if (p.id === NET.id) continue; const r = remotes.get(p.id); if (!r) remotes.set(p.id, makeRemote(p.id, p.name)); else if (r.name !== p.name) { r.name = p.name; nameTag(r); } } renderRoom(); };
+function joinRoom(code) { code = cleanCode(code); if (code.length < 4) { renderRoom('Type the 4-letter room code first.'); return; } audioInit(); setName(rm.nick.value); renderRoom('Connecting…'); netJoin(code, P.name, G.mode, P.skinSel || 0); }
+NET.cb.welcome = (m) => { applySkin(); if (m.name && m.name !== P.name) { P.name = m.name; rm.nick.value = m.name; } try { history.replaceState(null, '', '?room=' + NET.code); } catch (e) { /* file:// */ } rm.msg.textContent = ''; };
+NET.cb.room = () => { for (const p of NET.players.values()) { if (p.id === NET.id) continue; const r = remotes.get(p.id); if (!r) remotes.set(p.id, makeRemote(p.id, p.name, p.skin | 0)); else if (r.skin !== (p.skin | 0) && !NET.inMatch) { scene.remove(r.mesh); remotes.set(p.id, makeRemote(p.id, p.name, p.skin | 0)); } else if (r.name !== p.name) { r.name = p.name; nameTag(r); } } renderRoom(); };
 NET.cb.left = (id) => { const r = remotes.get(id); if (!r) return; if (NET.inMatch && r.in && r.alive) killBot(r, null); scene.remove(r.mesh); bots = bots.filter((b) => b !== r); remotes.delete(id); };
 NET.cb.start = (m) => { setDiff(m.diff); for (const r of remotes.values()) { const p = NET.players.get(r.id); r.in = !!(p && p.in); } netEndT = 0; netN = 0; netT = 0; netQ.length = 0; start(true); };
 NET.cb.end = () => { if (!ui.menu.hidden) netCleanup(); else if (G.state !== 'over') { toRoom(); } };
-NET.cb.closed = (why) => { dropRemotes(); try { history.replaceState(null, '', location.pathname); } catch (e) { /* file:// */ } renderRoom(why === 'busy' ? 'All 5 rooms are in use right now. Try again in a few minutes.' : why === 'full' ? 'That room is full (10 players).' : why === 'lost' ? 'Disconnected from the room.' : why === 'failed' ? 'Could not reach the room server. Try again.' : ''); if (G.state !== 'menu' && inMatch()) banner('DISCONNECTED', 'THE MATCH GOES ON AGAINST THE BOTS'); };
+NET.cb.closed = (why) => { dropRemotes(); if (!inMatch()) applySkin(); try { history.replaceState(null, '', location.pathname); } catch (e) { /* file:// */ } renderRoom(why === 'busy' ? 'All 5 rooms are in use right now. Try again in a few minutes.' : why === 'full' ? 'That room is full (10 players).' : why === 'lost' ? 'Disconnected from the room.' : why === 'failed' ? 'Could not reach the room server. Try again.' : ''); if (G.state !== 'menu' && inMatch()) banner('DISCONNECTED', 'THE MATCH GOES ON AGAINST THE BOTS'); };
 setName(qs.get('name') || store.get('dmr.name') || '', !qs.get('name'));
 rm.nick.addEventListener('change', () => setName(rm.nick.value)); $('#nickRnd').addEventListener('click', () => setName(randomName()));
 $('#btnCreate').addEventListener('click', () => joinRoom(newCode())); $('#btnJoin').addEventListener('click', () => joinRoom(rm.code.value));
@@ -1183,7 +1191,10 @@ $('#btnLeave').addEventListener('click', () => { netLeave(); netCleanup(); });
 rm.fill.addEventListener('change', () => renderRoom());
 rm.go.addEventListener('click', () => { if (NET.host) netSend({ t: 'start', seed: Math.floor(Math.random() * 2147483647) + 1, fill: rm.fill.checked, diff: G.diff }); });
 rm.copy.addEventListener('click', async () => { const link = `${location.origin}${location.pathname}?room=${NET.code}`; try { await navigator.clipboard.writeText(link); rm.copy.textContent = 'LINK COPIED'; } catch (e) { window.prompt('Invite link', link); } setTimeout(() => { rm.copy.textContent = 'COPY INVITE LINK'; }, 1800); });
-for (const b of document.querySelectorAll('.mode')) b.addEventListener('click', () => { if (NET.on) netSend({ t: 'hello', name: P.name, mode: G.mode }); });
+for (const b of document.querySelectorAll('.mode')) b.addEventListener('click', () => { if (NET.on) netSend({ t: 'hello', name: P.name, mode: G.mode, skin: P.skinSel || 0 }); });
+function pickSkin(n) { P.skinSel = [0, 1, 2, 3].includes(n) ? n : 0; store.set('dmr.skin', P.skinSel); for (const b of document.querySelectorAll('.skin')) b.setAttribute('aria-checked', +b.dataset.skin === P.skinSel); applySkin(); if (NET.on) netSend({ t: 'hello', name: P.name, mode: G.mode, skin: P.skinSel }); }
+for (const b of document.querySelectorAll('.skin')) b.addEventListener('click', () => pickSkin(+b.dataset.skin));
+pickSkin(+store.get('dmr.skin') || 0);
 renderRoom(''); if (cleanCode(qs.get('room')).length >= 4) { rm.code.value = cleanCode(qs.get('room')); joinRoom(rm.code.value); }
 
 /* ---------- main loop ---------- */
