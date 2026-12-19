@@ -35,7 +35,7 @@ addEventListener('resize', resize); resize();
 /* ---------- state ---------- */
 const BOT_NAMES = ['PaperHands_Pete', 'JeetLord', 'RugPullRick', 'FUDster', 'BearishBob', 'ExitLiquidity', 'SellWall', 'GasFeeGary', 'DumpItDan', 'WeakHands', 'MrFUD', 'TopBlaster', 'NGMI_Nate', 'RektRandy', 'SnipeBot9000', 'LiquidatedLarry', 'ShortSqueezed', 'PanicSellPaul', 'BagHolderBen', 'FOMO_Fred', 'DelistDave', 'WashTradeWill'];
 const PHASES = [{ wait: 38, shrink: 26, r: 150, dps: 2 }, { wait: 24, shrink: 20, r: 92, dps: 4 }, { wait: 20, shrink: 18, r: 52, dps: 6 }, { wait: 14, shrink: 15, r: 24, dps: 9 }, { wait: 10, shrink: 14, r: 0.5, dps: 14 }];
-const G = { state: 'menu', prev: 'menu', mode: isTouch ? 'mind' : 'link', t: 0, time: 0, live: false, lock: null, shake: 0, won: false, tip: 0, zone: { x: 0, z: 0, r: 270, fx: 0, fz: 0, fr: 270, tx: 0, tz: 0, tr: 270, phase: 0, timer: 0, shrinking: false, done: false } };
+const G = { state: 'menu', prev: 'menu', mode: isTouch ? 'touch' : 'link', t: 0, time: 0, live: false, lock: null, shake: 0, won: false, tip: 0, zone: { x: 0, z: 0, r: 270, fx: 0, fz: 0, fr: 270, tx: 0, tz: 0, tr: 270, phase: 0, timer: 0, shrinking: false, done: false } };
 const P = { name: 'DEADMANROLLN', pos: new THREE.Vector3(0, TOWN_Y, 14), vel: new THREE.Vector3(), yaw: Math.PI, pitch: -0.12, hp: 100, shield: 0, energy: 1, surge: 0, rockets: 2, kills: 0, grounded: true, fireCd: 0, hand: 0, boostT: 0, alive: true, isPlayer: true, rocketCd: 0 };
 let bots = [], crates = [], shards = [], rings = [], rockets = [];
 const shipS = { pos: new THREE.Vector3(-150, 120, 0), dir: new THREE.Vector3(1, 0, 0), a: 0 };
@@ -245,6 +245,7 @@ function updateHUD() {
   if (dirA > 0) { dirA = Math.max(0, dirA - 0.018); const de = document.getElementById('dir'); de.style.opacity = Math.min(1, dirA * 1.6); de.style.transform = `rotate(${(P.yaw - dirAng).toFixed(3)}rad)`; }
   const out = Math.hypot(P.pos.x - z.x, P.pos.z - z.z) > z.r; hud.stormfx.style.opacity = out && P.alive ? 1 : 0;
   if (hitT > 0) { hitT -= 0.016; if (hitT <= 0) hud.ret.classList.remove('hit'); }
+  if (G.mode === 'touch') for (const b of tEl.root.querySelectorAll('.t-btns button')) { const a = b.dataset.t; b.classList.toggle('off', (a === 'rocket' && P.rockets <= 0) || (a === 'surge' && P.surge < 1) || ((a === 'boost' || a === 'jump') && P.energy < 0.05)); b.classList.toggle('hot', a === 'surge' && P.surge >= 1); }
   for (const b of hud.mindbar.children) { const a = b.dataset.act; b.classList.toggle('off', (a === 'rocket' && P.rockets <= 0) || (a === 'surge' && P.surge < 1) || (a === 'boost' && P.energy < 0.1)); b.classList.toggle('hot', a === 'surge' && P.surge >= 1); }
   /* minimap */
   const S = 170, m = (v) => (v / MAP_R * 0.5 + 0.5) * S;
@@ -311,7 +312,7 @@ const keyHelp = () => ACTIONS.map(([k, label]) => `<div>${actLabel(k, label).toL
 function renderBinds() {
   const list = document.getElementById('bindList'); if (!list) return;
   list.innerHTML = ACTIONS.map(([k, label]) => `<button type="button" class="bind${capture === k ? ' is-wait' : ''}" data-a="${k}"><span>${actLabel(k, label)}</span><b>${capture === k ? 'press…' : BIND[k].map(codeName).join(' / ') || '—'}</b></button>`).join('');
-  if (hud.keys && G.mode !== 'mind') hud.keys.innerHTML = keyHelp();
+  if (hud.keys && G.mode !== 'mind' && G.mode !== 'touch') hud.keys.innerHTML = keyHelp();
 }
 function assign(code) { /* one input drives one action: take it away from whatever had it */
   for (const [k] of ACTIONS) BIND[k] = BIND[k].filter((c) => c !== code);
@@ -371,6 +372,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!inMatch()) return;
   if (G.mode !== 'mind' && !locked && !isTouch) grabPointer();
   if (G.mode === 'mind') fireHeld = true;
+  if (G.mode === 'touch') touchDown(e);
 });
 addEventListener('pointerup', () => { fireHeld = false; });
 addEventListener('pointercancel', () => { fireHeld = false; });
@@ -381,7 +383,39 @@ document.addEventListener('pointerlockchange', () => {
   if (locked) wasLocked = true; else if (wasLocked && inMatch()) pause();
 });
 const inMatch = () => G.state === 'intro' || G.state === 'drop' || G.state === 'play';
-const cursorLook = () => G.mode === 'mind' || !locked;
+const cursorLook = () => G.mode === 'mind' || (G.mode !== 'touch' && !locked);
+
+/* ----- phone controls: stick on the left half, drag to aim on the right half, buttons under the right thumb ----- */
+const TJ = { id: null, ox: 0, oy: 0, x: 0, y: 0, look: null, lx: 0, ly: 0, boost: false, jump: false }, TJ_R = 58;
+const tEl = { root: $('#touch'), stick: $('#tStick'), knob: $('#tKnob') };
+function stickDraw() { if (!tEl.stick) return; const on = TJ.id !== null; tEl.stick.classList.toggle('on', on); if (on) { tEl.stick.style.left = TJ.ox + 'px'; tEl.stick.style.top = TJ.oy + 'px'; tEl.stick.style.bottom = 'auto'; } else { tEl.stick.style.left = ''; tEl.stick.style.top = ''; tEl.stick.style.bottom = ''; } tEl.knob.style.transform = `translate(${TJ.x * TJ_R}px,${TJ.y * TJ_R}px)`; }
+function touchDown(e) {
+  if (e.clientX < innerWidth * 0.45 && TJ.id === null) { TJ.id = e.pointerId; TJ.ox = clamp(e.clientX, TJ_R + 14, innerWidth * 0.45); TJ.oy = clamp(e.clientY, TJ_R + 14, innerHeight - TJ_R - 14); TJ.x = TJ.y = 0; stickDraw(); }
+  else if (TJ.look === null) { TJ.look = e.pointerId; TJ.lx = e.clientX; TJ.ly = e.clientY; }
+}
+function touchMove(e) {
+  if (e.pointerId === TJ.id) { let dx = (e.clientX - TJ.ox) / TJ_R, dy = (e.clientY - TJ.oy) / TJ_R; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; } TJ.x = dx; TJ.y = dy; stickDraw(); }
+  else if (e.pointerId === TJ.look) { const dx = e.clientX - TJ.lx, dy = e.clientY - TJ.ly; TJ.lx = e.clientX; TJ.ly = e.clientY; if (inMatch()) { P.yaw -= dx * 0.0062 * SENS; P.pitch = clamp(P.pitch - dy * 0.0048 * SENS, -1.0, 0.7); } }
+}
+function touchUp(e) { if (e.pointerId === TJ.id) { TJ.id = null; TJ.x = TJ.y = 0; stickDraw(); } else if (e.pointerId === TJ.look) TJ.look = null; }
+function touchReset() { TJ.id = null; TJ.look = null; TJ.x = TJ.y = 0; TJ.boost = TJ.jump = false; stickDraw(); if (tEl.root) for (const b of tEl.root.querySelectorAll('button')) b.classList.remove('down'); }
+if (tEl.root) {
+  addEventListener('pointermove', (e) => { if (G.mode === 'touch') touchMove(e); });
+  for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, (e) => { if (G.mode === 'touch') touchUp(e); });
+  for (const b of tEl.root.querySelectorAll('button')) {
+    const a = b.dataset.t, hold = a === 'boost' || a === 'jump';
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); audioInit(); if (G.state === 'intro') { doDrop(); return; } if (hold) { TJ[a] = true; b.classList.add('down'); try { b.setPointerCapture(e.pointerId); } catch (er) { /* fine */ } if (a === 'boost' && P.energy > 0.1) SFX.rocket(); } else act(a); });
+    if (hold) for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => { TJ[a] = false; b.classList.remove('down'); });
+  }
+}
+/* the chair fires by itself while the crosshair sits on a rival it can see */
+function touchLock() {
+  const r = aimRay(), tS = castWorld(r.origin, r.direction, 150), c = castBots(r.origin, r.direction, tS);
+  if (c.bot && c.t > 4) return c.bot;
+  let best = null, ba = 0.07 * DF.assist;
+  for (const b of bots) { if (!b.alive || !b.mesh.visible) continue; chest(b, v4); v4.sub(r.origin); const t = v4.dot(r.direction); if (t < 5 || t > 120) continue; const off = Math.sqrt(Math.max(0, v4.lengthSq() - t * t)) / t; if (off < ba && los(P, b)) { ba = off; best = b; } }
+  return best;
+}
 
 /* dwell buttons (thought mode): hovering triggers, no click needed */
 const dwell = { el: null, t: 0, fired: false };
@@ -471,7 +505,7 @@ function newMatch() {
   G.lockC = null; G.lockT = 0; G.lockCd = 0; G.duel = null; G.beat = 0; G.beatN = 0; P.streak = 0; P.streakT = 0; P.best = 0; P.rapidT = 0; hud.duel.hidden = true; hud.streak.hidden = true;
   HU.aimPitch = 0; HU.setMode('aim'); hero.visible = true;
   G.state = 'intro';
-  prompt(G.mode === 'mind' ? 'CLICK TO DROP<small>or just wait · the ship drops you over the island</small>' : 'PRESS SPACE OR CLICK TO DROP');
+  prompt(G.mode === 'mind' ? 'CLICK TO DROP<small>or just wait · the ship drops you over the island</small>' : G.mode === 'touch' ? 'TAP TO DROP' : 'PRESS SPACE OR CLICK TO DROP');
 }
 function pickNextZone() {
   const z = G.zone, ph = PHASES[z.phase]; z.tr = ph.r;
@@ -490,7 +524,7 @@ function doDrop() {
     const f = i / 7, p = new THREE.Vector3().lerpVectors(S, T, f).addScaledVector(side, Math.sin(f * Math.PI * 2) * 20); p.y = lerp(S.y - 6, T.y, Math.pow(f, 0.85));
     const m = makeRing(i % 2 ? 0x1ef2ff : 0xff2bd6); m.position.copy(p); m.lookAt(prev); scene.add(m); rings.push({ mesh: m, pos: p, alive: true }); prev = p;
   }
-  prompt(G.mode === 'mind' ? 'STEER WITH YOUR CURSOR<small>fly through the rings · cursor low = dive</small>' : 'STEER WITH THE MOUSE · HOLD SPACE TO DIVE<small>fly through the rings</small>');
+  prompt(G.mode === 'touch' ? 'STICK LEFT / RIGHT TO STEER · PUSH UP TO DIVE<small>fly through the rings</small>' : G.mode === 'mind' ? 'STEER WITH YOUR CURSOR<small>fly through the rings · cursor low = dive</small>' : 'STEER WITH THE MOUSE · HOLD SPACE TO DIVE<small>fly through the rings</small>');
   SFX.rocket(); banner('DROP IN', 'DEADMANROLLN HAS LEFT THE SHIP');
 }
 
@@ -642,6 +676,7 @@ function findLock() {
 
 /* ---------- player ---------- */
 function updateLook(dt, dropping) {
+  if (G.mode === 'touch') { if (dropping) { P.yaw -= TJ.x * 1.7 * dt; P.pitch += (-0.5 - P.pitch) * Math.min(1, dt * 4); } return; }
   if (!cursorLook()) return;
   const nx = mx / innerWidth * 2 - 1, ny = my / innerHeight * 2 - 1, rest = ny > 0.56 && !dropping, ax = Math.abs(nx);
   if (ax > 0.13 && !rest) P.yaw -= Math.sign(nx) * Math.pow((ax - 0.13) / 0.87, 1.3) * 2.5 * dt;
@@ -658,6 +693,7 @@ function updatePlayer(dt) {
     if (link && latch.jump && P.energy <= 0.02 && !P.grounded) { latch.jump = false; think('OUT OF ENERGY → LANDING'); }
     f = link ? latch.f : (down('fwd') ? 1 : 0) - (down('back') ? 1 : 0); s = (down('right') ? 1 : 0) - (down('left') ? 1 : 0); boost = link ? latch.boost : down('boost'); jump = link ? latch.jump : down('jump');
     if (pad.lx || pad.ly) { f = clamp(f - pad.ly, -1, 1); s = clamp(s + pad.lx, -1, 1); }
+    if (G.mode === 'touch') { /* stick up / down drives, left / right turns the chair */ const dz0 = 0.2, ax = Math.abs(TJ.x), ay = Math.abs(TJ.y); f = ay > dz0 ? -Math.sign(TJ.y) * Math.min(1, (ay - dz0) / 0.55) : 0; s = ax > dz0 ? Math.sign(TJ.x) * (ax - dz0) / (1 - dz0) : 0; boost = TJ.boost; jump = TJ.jump; if (boost && f <= 0) f = 1; }
   }
   P.boostT = Math.max(0, P.boostT - dt);
   /* catch your breath: health creeps back to half after a few quiet seconds */
@@ -686,14 +722,15 @@ function updatePlayer(dt) {
   if (P.grounded) for (const p of world.pads) if (p.cd <= 0 && Math.abs(P.pos.x - p.x) < 2.6 && Math.abs(P.pos.z - p.z) < 2.6) { p.cd = 1; P.vel.y = 19; P.vel.x *= 1.4; P.vel.z *= 1.4; P.grounded = false; P.energy = 1; SFX.pad(); fx.wave(P.pos, 0x1ef2ff, 6, 0.4); }
   /* fire */
   P.fireCd -= dt; P.rocketCd -= dt;
-  G.lock = mind ? findLock() : G.mode === 'link' ? linkLock(dt) : null;
-  const want = mind ? (!!G.lock || (fireHeld && !rest)) : holdFire() ? latch.fire : down('fire');
+  const touch = G.mode === 'touch';
+  G.lock = mind ? findLock() : touch ? touchLock() : G.mode === 'link' ? linkLock(dt) : null;
+  const want = mind ? (!!G.lock || (fireHeld && !rest)) : touch ? !!G.lock : holdFire() ? latch.fire : down('fire');
   if (want && P.fireCd <= 0) { P.fireCd = (mind ? 0.17 : 0.13) * (P.rapidT > 0 ? 0.6 : 1); fireBlaster(G.lock); }
   if (boost && Math.random() < 0.7) { v1.set(-sy, 0.1, -cy); v2.copy(P.pos).addScaledVector(v1, 1.6).setY(P.pos.y + 0.8); fx.jet(v2, v1, Math.random() < 0.5 ? 0xffa53a : 0xff2bd6, 2, 9, 0.35); }
 }
 function updateDrop(dt) {
   updateLook(dt, true);
-  const ny = my / innerHeight * 2 - 1, dive = down('jump') || down('boost') || (cursorLook() && ny > 0.3);
+  const ny = my / innerHeight * 2 - 1, dive = down('jump') || down('boost') || (G.mode === 'touch' ? TJ.y < -0.4 || TJ.jump || TJ.boost : cursorLook() && ny > 0.3);
   const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), k = Math.min(1, dt * 2.2);
   P.vel.x += (sy * 28 - P.vel.x) * k; P.vel.z += (cy * 28 - P.vel.z) * k; P.vel.y += ((dive ? -42 : -17) - P.vel.y) * Math.min(1, dt * 1.6);
   P.pos.addScaledVector(P.vel, dt); pushOut(P.pos, 1.0);
@@ -705,7 +742,7 @@ function updateDrop(dt) {
     for (const r of rings) scene.remove(r.mesh); rings = [];
     fx.wave(P.pos, 0xffffff, 9, 0.5); fx.burst(P.pos, 0xd8d2c0, 50, 10, 0.7, 8); SFX.land(); G.shake = 0.6;
     banner('ROLL OUT', `${bots.filter((b) => b.alive).length} RIVALS · LAST ONE ROLLING WINS`);
-    prompt(G.mode === 'mind' ? 'DRAG LEFT / RIGHT = TURN · UP = ROLL · BOTTOM = REST<small>point at a rival to fire · tap the buttons to boost, launch, surge</small>' : G.mode === 'link' ? 'WHEEL CLICK = ROLL · LEFT CLICK = FIRE · RIGHT CLICK = JUMP<small>right click twice = fly, right click again = land · roll and fire stay on until the next click</small>' : '');
+    prompt(G.mode === 'touch' ? 'LEFT THUMB = DRIVE · RIGHT THUMB = AIM<small>the chair fires by itself when the crosshair is on a rival</small>' : G.mode === 'mind' ? 'DRAG LEFT / RIGHT = TURN · UP = ROLL · BOTTOM = REST<small>point at a rival to fire · tap the buttons to boost, launch, surge</small>' : G.mode === 'link' ? 'WHEEL CLICK = ROLL · LEFT CLICK = FIRE · RIGHT CLICK = JUMP<small>right click twice = fly, right click again = land · roll and fire stay on until the next click</small>' : '');
   }
 }
 
@@ -913,13 +950,17 @@ const DIFFS = {
 };
 let DF = DIFFS.normal;
 function setDiff(d) { if (!DIFFS[d]) d = 'normal'; G.diff = d; DF = DIFFS[d]; for (const b of document.querySelectorAll('.diff')) b.setAttribute('aria-checked', b.dataset.diff === d); }
-function setMode(m) { G.mode = m; renderBinds(); for (const b of document.querySelectorAll('.mode')) b.setAttribute('aria-checked', b.dataset.mode === m); document.body.classList.toggle('mind', m === 'mind'); hud.mindbar.hidden = m !== 'mind'; hud.keys.innerHTML = m !== 'mind' ? keyHelp() : ''; if (ui.note && !isTouch && !playBtn.disabled) ui.note.textContent = MODE_NOTE[m] || ''; }
+function setMode(m) { G.mode = m; renderBinds(); for (const b of document.querySelectorAll('.mode')) b.setAttribute('aria-checked', b.dataset.mode === m); document.body.classList.toggle('mind', m === 'mind'); hud.mindbar.hidden = m !== 'mind'; if (tEl.root) tEl.root.hidden = m !== 'touch'; document.body.classList.toggle('touchmode', m === 'touch'); hud.keys.innerHTML = m !== 'mind' && m !== 'touch' ? keyHelp() : ''; if (ui.note && !isTouch && !playBtn.disabled) ui.note.textContent = MODE_NOTE[m] || ''; }
 const MODE_NOTE = { link: 'Neuralink mode: wheel click rolls forward, left click opens fire, right click jumps and two right clicks fly. Click again to stop. Nothing has to be held.', kb: 'Hold the keys to move. Everything can be remapped under Controls.' };
 function start() {
   audioInit(); ui.menu.hidden = true; ui.end.hidden = true; $('#pasteBox').hidden = true; $('#btnShare').textContent = 'Share on X'; ui.pause.hidden = true; ui.hud.hidden = false; document.body.classList.add('playing');
-  setMode(G.mode); latch.f = 0; latch.boost = false; latch.fire = false; latch.jump = false; latch.hop = false; capture = null; newMatch(); if (G.mode !== 'mind' && !isTouch) grabPointer();
+  setMode(G.mode); latch.f = 0; latch.boost = false; latch.fire = false; latch.jump = false; latch.hop = false; capture = null; touchReset(); newMatch(); if (G.mode !== 'mind' && !isTouch) grabPointer();
+  if (isTouch) goLandscape();
 }
-function pause() { if (!inMatch()) return; G.prev = G.state; G.state = 'paused'; ui.pause.hidden = false; fireHeld = false; latch.fire = false; if (document.pointerLockElement) document.exitPointerLock(); document.body.classList.remove('playing'); }
+/* phones: go full screen and turn the picture sideways where the browser allows it (Android); elsewhere a hint asks to rotate */
+function goLandscape() { try { const el = document.documentElement, p = el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null; const lock = () => { try { const q = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (q && q.catch) q.catch(() => {}); } catch (e) { /* not supported */ } }; if (p && p.then) p.then(lock, lock); else lock(); } catch (e) { /* not supported */ } }
+if (isTouch) setInterval(() => { if ((G.state === 'drop' || G.state === 'play') && innerHeight > innerWidth * 1.05) pause(); }, 600);
+function pause() { if (!inMatch()) return; G.prev = G.state; G.state = 'paused'; ui.pause.hidden = false; fireHeld = false; latch.fire = false; touchReset(); if (document.pointerLockElement) document.exitPointerLock(); document.body.classList.remove('playing'); }
 function resume() { if (G.state !== 'paused') return; G.state = G.prev; ui.pause.hidden = true; document.body.classList.add('playing'); wasLocked = false; if (G.mode !== 'mind' && !isTouch) grabPointer(); }
 function endScreen(won, place) {
   G.state = 'over'; G.won = won; G.lock = null; musicDuel(false); prompt(''); wasLocked = false; if (document.pointerLockElement) document.exitPointerLock(); document.body.classList.remove('playing');
@@ -929,7 +970,7 @@ function endScreen(won, place) {
   setTimeout(() => { if (G.state === 'over') ui.end.hidden = false; }, won ? 2600 : 1500);
 }
 /* result card: a picture of the match that can be saved or posted */
-const SITE = 'deadmanrolln.fun/play', DIFF_NAME = { easy: 'ROOKIE', normal: 'ROLLER', hard: 'LEGEND' }, MODE_NAME = { link: 'NEURALINK MODE', kb: 'KEYBOARD + MOUSE', mind: 'CURSOR ONLY' };
+const SITE = 'deadmanrolln.fun/play', DIFF_NAME = { easy: 'ROOKIE', normal: 'ROLLER', hard: 'LEGEND' }, MODE_NAME = { link: 'NEURALINK MODE', kb: 'KEYBOARD + MOUSE', mind: 'CURSOR ONLY', touch: 'MOBILE' };
 const cardLogo = new Image(); cardLogo.src = 'assets/logo-512.png'; let cardInfo = null;
 function drawCard(won, place) {
   const cv = $('#card'), c = cv.getContext('2d'), W = cv.width, H = cv.height, time = $('#etime').textContent;
@@ -988,7 +1029,7 @@ setDiff(store.get('dmr.diff') || 'normal');
 }
 ui.play.addEventListener('click', start); $('#btnAgain').addEventListener('click', start); $('#btnResume').addEventListener('click', resume);
 $('#btnRestart').addEventListener('click', start); $('#btnSound').addEventListener('click', toggleSound); $('#btnMusic').addEventListener('click', toggleMusic); $('#btnMusicMenu').addEventListener('click', toggleMusic); musicLabel();
-setMode(G.mode); if (isTouch) ui.note.textContent = 'Touch: drag your finger to steer, the chair fires by itself.';
+setMode(G.mode); if (isTouch) ui.note.textContent = 'Turn your phone sideways. Left thumb drives, right thumb aims, and the chair fires by itself.';
 
 /* ---------- main loop ---------- */
 let last = performance.now(), confT = 0;
@@ -1017,4 +1058,4 @@ function tick(dt) {
 requestAnimationFrame(frame);
 
 /* test / debug hook (no gameplay effect) */
-window.__dmr = { press, release, latch, BIND, renderer, scene, camera, world, post: (v) => { if (v === false) { composerKeep = composer || composerKeep; composer = null; } else if (composerKeep) composer = composerKeep; }, G, P, get bots() { return bots; }, start, setMode, doDrop, doRocket, doSurge, win, lose: () => lose(null), tick, keys, fire: (v) => { fireHeld = v; }, fireAt: fireBlaster, get crates() { return crates; }, cursor: (x, y) => { mx = x; my = y; }, hurtBot, setDiff, startDuel, shareText, drawCard, mus, TH, fireAt2: fireBlaster, impact, hurtProp, corpses, decals, bits, render: () => renderer.render(scene, camera) };
+window.__dmr = { press, release, latch, BIND, renderer, scene, camera, world, post: (v) => { if (v === false) { composerKeep = composer || composerKeep; composer = null; } else if (composerKeep) composer = composerKeep; }, G, P, get bots() { return bots; }, start, setMode, doDrop, doRocket, doSurge, win, lose: () => lose(null), tick, keys, fire: (v) => { fireHeld = v; }, fireAt: fireBlaster, get crates() { return crates; }, cursor: (x, y) => { mx = x; my = y; }, hurtBot, setDiff, startDuel, shareText, drawCard, mus, TH, fireAt2: fireBlaster, impact, hurtProp, TJ, touchDown, touchMove, touchUp, corpses, decals, bits, render: () => renderer.render(scene, camera) };

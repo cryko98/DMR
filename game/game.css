@@ -190,3 +190,29 @@ body.mind #game { cursor: none; } body.playing.mind { cursor: none; }
   .ov h1 span { font-size: 44px; } .ov h1 em { font-size: 46px; } .sub { display: none; } .modes { margin: 14px 0; }
   #mini { width: 104px; height: 104px; } #feed { display: none; }
 }
+
+/* ----- phone controls ----- */
+#touch { position: absolute; inset: 0; pointer-events: none; }
+#tStick { position: absolute; left: max(92px, calc(env(safe-area-inset-left) + 84px)); bottom: max(86px, calc(env(safe-area-inset-bottom) + 78px)); width: 0; height: 0; opacity: .5; transition: opacity .15s; }
+#tStick::before { content: ''; position: absolute; left: -58px; top: -58px; width: 116px; height: 116px; border-radius: 50%; border: 2px solid #ffffff66; background: rgba(8,6,20,.38); }
+#tStick.on { opacity: 1; } #tStick.on::before { border-color: var(--cy); box-shadow: 0 0 22px rgba(30,242,255,.35); }
+#tKnob { position: absolute; left: -27px; top: -27px; width: 54px; height: 54px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffffffcc, #1ef2ffaa 55%, #1ef2ff44); box-shadow: 0 0 16px rgba(30,242,255,.5); will-change: transform; }
+#touch button { pointer-events: auto; touch-action: none; border: 2px solid #ffffff66; background: rgba(8,6,20,.6); color: #fff; border-radius: 50%; display: grid; place-content: center; -webkit-tap-highlight-color: transparent; }
+#touch button b { font: 800 9.5px var(--disp); letter-spacing: .04em; pointer-events: none; }
+#touch button.down { background: rgba(30,242,255,.4); border-color: var(--cy); transform: scale(.94); }
+#touch button.off { opacity: .35; } #touch button.hot { border-color: var(--gold); box-shadow: 0 0 20px rgba(255,210,58,.6); }
+.t-btns { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); width: 190px; height: 170px; }
+.t-btns button { position: absolute; width: 62px; height: 62px; }
+.t-btns button[data-t="jump"] { right: 0; bottom: 0; width: 82px; height: 82px; border-color: var(--cy); }
+.t-btns button[data-t="boost"] { right: 94px; bottom: 4px; }
+.t-btns button[data-t="rocket"] { right: 74px; bottom: 76px; }
+.t-btns button[data-t="surge"] { right: 4px; bottom: 96px; }
+.t-pause { position: absolute; left: max(14px, env(safe-area-inset-left)); top: calc(max(10px, env(safe-area-inset-top)) + 48px); width: 40px; height: 40px; font: 800 12px var(--disp); }
+body.touchmode #ret i { width: 22px; height: 22px; left: -11px; top: -11px; }
+body.touchmode .h-bottom { left: 50%; right: auto; transform: translateX(-50%); bottom: max(10px, env(safe-area-inset-bottom)); gap: 10px; align-items: center; }
+body.touchmode #prompt { bottom: 34%; }
+#rotate { display: none; position: fixed; inset: 0; z-index: 60; background: #07051a; color: #fff; place-content: center; text-align: center; gap: 10px; padding: 24px; }
+#rotate b { font: 800 20px var(--disp); } #rotate span { font: 500 12px var(--mono); color: #bdb7dc; letter-spacing: .08em; }
+#rotate::before { content: ''; width: 46px; height: 78px; margin: 0 auto 14px; border: 3px solid var(--cy); border-radius: 9px; animation: rot 1.8s ease-in-out infinite; }
+@keyframes rot { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+@media (pointer: coarse) and (orientation: portrait) { body.playing #rotate { display: grid; } }
