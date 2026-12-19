@@ -103,6 +103,20 @@
       <button class="diff" data-diff="normal" role="radio"><b>ROLLER</b><small>the standard fight</small></button>
       <button class="diff" data-diff="hard" role="radio"><b>LEGEND</b><small>they dodge, take cover and hit hard</small></button>
     </div>
+    <div class="online" id="online">
+      <div class="online__head"><b>PLAY ONLINE</b><span>private rooms · up to 10 players · every control mode plays together</span></div>
+      <div class="online__row"><label for="nick">NICKNAME</label><input id="nick" maxlength="16" autocomplete="off" spellcheck="false"><button type="button" class="alt" id="nickRnd">RANDOM</button></div>
+      <div class="online__row" id="roomOff"><button type="button" class="alt alt--room" id="btnCreate">CREATE ROOM</button><i>or</i><input id="roomCode" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false"><button type="button" class="alt" id="btnJoin">JOIN</button></div>
+      <div class="room" id="roomOn" hidden>
+        <div class="room__top"><span>ROOM <b id="roomId">----</b></span><em id="roomCount">1/10</em><button type="button" class="alt" id="btnCopy">COPY INVITE LINK</button></div>
+        <ul class="room__list" id="roomList"></ul>
+        <label class="room__fill" id="roomFillRow"><input type="checkbox" id="roomFill" checked><span>Fill the island with computer rivals</span></label>
+        <button class="go" id="btnStartRoom">START MATCH</button>
+        <p class="room__wait" id="roomWait"></p>
+        <button type="button" class="alt" id="btnLeave">Leave room</button>
+      </div>
+      <p class="online__msg" id="roomMsg"></p>
+    </div>
     <button class="go" id="btnPlay">DROP IN</button>
     <p class="fine" id="loadNote">Loading the island…</p>
     <button type="button" class="alt alt--music" id="btnMusicMenu">♪ Music: on</button>

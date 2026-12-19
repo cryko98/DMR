@@ -1,0 +1,84 @@
+/* DMR: Last Man Rolln — room server. One Durable Object per room code: it keeps the member list,
+   picks a host, and relays game messages between the (at most 10) players of that room. */
+const MAX_ROOMS = 5, ROOM_TTL = 180000, MAX_PLAYERS = 10, MAX_BYTES = 8192, MAX_MSGS_PER_SEC = 40;
+const ORIGINS = [/^https:\/\/(www\.)?deadmanrolln\.fun$/, /^https:\/\/dmr-[a-z0-9-]+\.vercel\.app$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
+const BAD = ['fuck', 'shit', 'nigg', 'fag', 'cunt', 'bitch', 'rape', 'hitler', 'nazi', 'kike', 'retard', 'whore', 'slut', 'dick', 'cock', 'pussy'];
+const cleanName = (s) => { let n = String(s || '').replace(/[^A-Za-z0-9_ .\-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16); const l = n.toLowerCase().replace(/[^a-z]/g, ''); if (!n || BAD.some((b) => l.includes(b))) n = 'Roller' + Math.floor(100 + Math.random() * 900); return n; };
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url), m = url.pathname.match(/^\/room\/([A-Z0-9]{4,6})$/);
+    if (!m) return new Response('DMR rooms: ok', { status: 200 });
+    if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected a websocket', { status: 426 });
+    const origin = req.headers.get('Origin') || '';
+    if (!ORIGINS.some((r) => r.test(origin))) return new Response('forbidden', { status: 403 });
+    /* at most MAX_ROOMS rooms are open at a time: the registry hands out the slots */
+    const reg = env.REGISTRY.get(env.REGISTRY.idFromName('all')), ok = await (await reg.fetch('https://reg/claim?code=' + m[1])).json();
+    if (!ok.ok) { const pair = new WebSocketPair(); pair[1].accept(); pair[1].send(JSON.stringify({ t: 'busy', max: MAX_ROOMS })); pair[1].close(4003, 'all rooms busy'); return new Response(null, { status: 101, webSocket: pair[0] }); }
+    return env.ROOMS.get(env.ROOMS.idFromName(m[1])).fetch(new Request(req, { headers: new Headers([...req.headers, ['x-room', m[1]]]) }));
+  },
+};
+
+/* which rooms are open right now. A room renews its slot once a minute while it has players and gives it
+   back when the last one leaves; a slot nobody renewed for three minutes counts as free. */
+export class Registry {
+  constructor() { this.rooms = new Map(); }
+  async fetch(req) {
+    const url = new URL(req.url), code = url.searchParams.get('code'), now = Date.now();
+    for (const [k, t] of this.rooms) if (now - t > ROOM_TTL) this.rooms.delete(k);
+    if (url.pathname === '/release') { this.rooms.delete(code); return Response.json({ ok: true }); }
+    if (!this.rooms.has(code) && this.rooms.size >= MAX_ROOMS) return Response.json({ ok: false });
+    this.rooms.set(code, now); return Response.json({ ok: true, open: this.rooms.size });
+  }
+}
+
+export class Room {
+  constructor(state, env) { this.env = env; this.code = ''; this.touched = Date.now(); this.clients = new Map(); this.next = 1; this.host = 0; this.phase = 'lobby'; this.opts = null; }
+  list() { return [...this.clients.values()].map((c) => ({ id: c.id, name: c.name, mode: c.mode, in: c.in })); }
+  send(c, o) { try { c.ws.send(typeof o === 'string' ? o : JSON.stringify(o)); } catch (e) { /* closing */ } }
+  all(o, except) { const s = JSON.stringify(o); for (const c of this.clients.values()) if (c !== except && c.ready) this.send(c, s); }
+  pickHost() {
+    const cur = this.clients.get(this.host); if (cur && cur.ready && !cur.afk) return;
+    const pool = [...this.clients.values()].filter((c) => c.ready), inMatch = pool.filter((c) => c.in);
+    const from = this.phase === 'match' && inMatch.length ? inMatch : pool, next = from.find((c) => !c.afk) || (cur && cur.ready ? cur : from[0]);
+    const id = next ? next.id : 0; if (id !== this.host) { this.host = id; this.all({ t: 'host', id }); }
+  }
+  reg(path) { if (!this.code) return; this.touched = Date.now(); const r = this.env.REGISTRY.get(this.env.REGISTRY.idFromName('all')); r.fetch('https://reg/' + path + '?code=' + this.code).catch(() => {}); }
+  async fetch(req) {
+    this.code = req.headers.get('x-room') || this.code;
+    const pair = new WebSocketPair(), ws = pair[1]; ws.accept();
+    if (this.clients.size >= MAX_PLAYERS) { ws.send(JSON.stringify({ t: 'full' })); ws.close(4001, 'room full'); return new Response(null, { status: 101, webSocket: pair[0] }); }
+    const c = { ws, id: this.next++, name: '', mode: '', in: false, ready: false, afk: false, n: 0, sec: 0 }; this.clients.set(c.id, c);
+    ws.addEventListener('message', (e) => this.onMessage(c, e.data));
+    const bye = () => this.onClose(c); ws.addEventListener('close', bye); ws.addEventListener('error', bye);
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+  onMessage(c, data) {
+    if (typeof data !== 'string' || data.length > MAX_BYTES) return;
+    const sec = Math.floor(Date.now() / 1000); if (sec !== c.sec) { c.sec = sec; c.n = 0; } if (++c.n > MAX_MSGS_PER_SEC) { try { c.ws.close(4002, 'too fast'); } catch (e) { /* gone */ } return; }
+    if (Date.now() - this.touched > 60000) this.reg('claim');
+    let m; try { m = JSON.parse(data); } catch (e) { return; } if (!m || typeof m !== 'object') return;
+    if (m.t === 'hello') {
+      c.name = cleanName(m.name); c.mode = ['link', 'kb', 'touch', 'mind'].includes(m.mode) ? m.mode : 'kb';
+      if (!c.ready) { c.ready = true; if (!this.clients.get(this.host)) this.host = c.id; this.send(c, { t: 'welcome', id: c.id, host: this.host, phase: this.phase, opts: this.opts, name: c.name, players: this.list() }); }
+      this.all({ t: 'join', id: c.id, name: c.name, mode: c.mode, in: c.in }, c); this.pickHost(); return;
+    }
+    if (!c.ready) return;
+    if (m.t === 's') { if (!c.in) return; m.i = c.id; const s = JSON.stringify(m); for (const o of this.clients.values()) if (o !== c && o.in) this.send(o, s); return; }
+    if (m.t === 'start') {
+      if (c.id !== this.host || this.phase !== 'lobby') return;
+      this.phase = 'match'; this.opts = { seed: (m.seed >>> 0) || 1, fill: !!m.fill, diff: ['easy', 'normal', 'hard'].includes(m.diff) ? m.diff : 'normal' };
+      for (const o of this.clients.values()) o.in = o.ready;
+      this.all({ t: 'start', ...this.opts, players: this.list() }); return;
+    }
+    if (m.t === 'end') { if (c.id !== this.host || this.phase !== 'match') return; this.endMatch(); return; }
+    if (m.t === 'afk') { c.afk = !!m.v; this.pickHost(); return; }
+  }
+  endMatch() { this.phase = 'lobby'; for (const o of this.clients.values()) o.in = false; this.all({ t: 'end' }); }
+  onClose(c) {
+    if (!this.clients.delete(c.id)) return;
+    if (c.ready) this.all({ t: 'leave', id: c.id });
+    if (this.phase === 'match' && ![...this.clients.values()].some((o) => o.in)) this.endMatch();
+    if (!this.clients.size) { this.phase = 'lobby'; this.host = 0; this.opts = null; this.reg('release'); } else this.pickHost();
+  }
+}
