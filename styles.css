@@ -532,3 +532,6 @@ h2, h3, p, .big, .statement__text { overflow-wrap: break-word; }
 @media (max-width: 560px) { .lks { grid-template-columns: 1fr; gap: 10px; } .lk { padding: 18px; } .lk b { font-size: 17px; } }
 .nav__links a, .nav__status { white-space: nowrap; }
 @media (max-width: 1180px) { .nav__links { gap: 18px; } .nav__status { display: none; } .nav__links + .nav__status + * { margin-left: auto; } }
+.btn--hf { color: var(--cy); box-shadow: 0 0 0 1px var(--cy) inset, 0 0 24px -10px var(--cy); }
+.nav__links a[href="/handsfree"] { color: var(--cy); }
+@media (max-width: 1280px) { .nav__status { display: none; } .nav__links { gap: 18px; } .nav__links + .nav__status + * { margin-left: auto; } }
