@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hands-free — control a cursor with your face | $DMR</title>
+<meta name="description" content="Turn on your camera and move a cursor with your head and eyes. Six small tasks, no hands. Zach does it with his mind.">
+<meta property="og:title" content="Hands-free: control a cursor with your face">
+<meta property="og:description" content="Six small tasks, no hands. Zach does it with his mind.">
+<meta property="og:image" content="https://www.deadmanrolln.fun/assets/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#05030d">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Knewave&family=Manrope:wght@400;500;600;700&family=Unbounded:wght@400;600;800;900&display=swap" rel="stylesheet">
+<style>
+:root { --bg: #05030d; --ink: #efeaff; --dim: #a59fc4; --mag: #ff2bd6; --cy: #1ef2ff; --gold: #ffd23a; --line: rgba(160,130,255,.2); --display: "Unbounded", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace; --body: "Manrope", system-ui, sans-serif; }
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--bg); color: var(--ink); font: 16px/1.5 var(--body); color-scheme: dark; }
+body { min-height: 100svh; padding: 20px clamp(14px, 4vw, 40px) 40px; background: radial-gradient(ellipse at 20% 0%, rgba(255,43,214,.13), transparent 55%), radial-gradient(ellipse at 90% 10%, rgba(30,242,255,.1), transparent 50%), var(--bg); }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 1180px; margin: 0 auto 26px; }
+.pill { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 15px; border: 1px solid var(--line); border-radius: 30px; font: 500 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); transition: color .2s, border-color .2s; }
+.pill:hover { color: var(--cy); border-color: var(--cy); }
+.tag { font: 700 12px var(--mono); letter-spacing: .26em; color: var(--mag); }
+main { max-width: 1180px; margin: 0 auto; }
+h1 { font: 900 clamp(34px, 6.4vw, 76px)/.95 var(--display); letter-spacing: -.035em; text-transform: uppercase; }
+h1 em { font: 400 1.05em/.8 "Knewave", cursive; color: var(--cy); text-transform: none; font-style: normal; text-shadow: 0 0 28px rgba(30,242,255,.5); }
+.lead { max-width: 640px; margin: 16px 0 28px; color: var(--dim); font-size: 18px; }
+.lead b { color: var(--ink); }
+.lab { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 18px; align-items: start; }
+
+/* the small surface everything happens on */
+.arena { position: relative; aspect-ratio: 16 / 10; border: 1.5px solid #1ef2ff55; border-radius: 20px; overflow: hidden; background: linear-gradient(rgba(160,130,255,.07) 1px, transparent 1px) 0 0 / 100% 40px, linear-gradient(90deg, rgba(160,130,255,.07) 1px, transparent 1px) 0 0 / 40px 100%, #080516; box-shadow: 0 0 60px -20px var(--cy), inset 0 0 80px rgba(0,0,0,.5); user-select: none; touch-action: none; }
+.arena__hud { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; gap: 10px; padding: 12px 16px; font: 500 11.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); pointer-events: none; z-index: 3; }
+.arena__hud b { color: var(--gold); font-weight: 700; }
+.arena__task { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font: 700 13px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink); pointer-events: none; z-index: 3; text-shadow: 0 2px 10px #000; }
+.arena__task small { display: block; font-weight: 500; color: var(--dim); letter-spacing: .06em; text-transform: none; margin-top: 2px; }
+.layer { position: absolute; inset: 0; }
+.screen { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 22px; text-align: center; background: rgba(5,3,13,.86); backdrop-filter: blur(4px); }
+.screen[hidden] { display: none; }
+.screen__in { max-width: 470px; display: grid; gap: 14px; justify-items: center; }
+.screen h2 { font: 900 clamp(22px, 3.6vw, 34px)/1.05 var(--display); letter-spacing: -.02em; text-transform: uppercase; }
+.screen p { color: var(--dim); font-size: 15px; }
+.screen p b { color: var(--ink); }
+.go { display: inline-block; font: 900 15px var(--display); letter-spacing: .03em; text-transform: uppercase; color: #0a0612; background: var(--gold); padding: 15px 30px; border-radius: 14px; box-shadow: 0 5px 0 #a6257c, 0 0 36px rgba(255,210,58,.3); transition: transform .12s; }
+.go:hover { transform: translateY(-2px); }
+.go:active { transform: translateY(2px); }
+.alt { font: 700 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px; transition: color .2s, border-color .2s; }
+.alt:hover { color: var(--cy); border-color: var(--cy); }
+.row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.err { color: #ff7a9c !important; }
+.score { display: flex; gap: 22px; justify-content: center; font: 500 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+.score b { display: block; font: 900 30px/1.1 var(--display); letter-spacing: -.03em; color: var(--cy); }
+
+/* things you aim at */
+.hit { position: absolute; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--mag); background: radial-gradient(circle, rgba(255,43,214,.35), rgba(255,43,214,.06) 70%); color: #fff; font: 900 22px var(--display); transform: translate(-50%, -50%); transition: border-color .15s, box-shadow .15s, background .15s; z-index: 2; }
+.hit.is-over { border-color: var(--cy); box-shadow: 0 0 30px var(--cy); background: radial-gradient(circle, rgba(30,242,255,.4), rgba(30,242,255,.08) 70%); }
+.hit.is-bad { border-color: #ff4d6d; box-shadow: 0 0 26px #ff4d6d; }
+.hit.is-done { border-color: var(--gold); background: radial-gradient(circle, rgba(255,210,58,.45), rgba(255,210,58,.1) 70%); color: #0a0612; }
+.key { border-radius: 18px; }
+.zone { position: absolute; border-radius: 50%; border: 2px dashed var(--gold); transform: translate(-50%, -50%); z-index: 1; }
+.zone i { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--gold) calc(var(--p, 0) * 1turn), transparent 0); opacity: .35; }
+.zone.is-in { border-style: solid; box-shadow: 0 0 34px rgba(255,210,58,.6); }
+.node { position: absolute; display: grid; place-items: center; border-radius: 50%; border: 2px solid #ffffff3a; color: #ffffff66; font: 800 15px var(--display); transform: translate(-50%, -50%); z-index: 1; transition: border-color .15s, box-shadow .15s, opacity .2s; }
+.node.is-next { border-color: var(--gold); color: var(--gold); box-shadow: 0 0 30px rgba(255,210,58,.55); }
+.node.is-done { border-color: var(--cy); color: var(--cy); opacity: .35; }
+.coin { position: absolute; display: grid; place-items: center; border-radius: 50%; border: 2px solid #fff3b0; background: radial-gradient(circle at 35% 30%, #fff3b0, var(--gold) 55%, #c98a12); color: #5a3a00; font: 900 20px var(--display); transform: translate(-50%, -50%); box-shadow: 0 0 26px rgba(255,210,58,.6); z-index: 2; }
+.word { position: absolute; left: 0; right: 0; top: 13%; text-align: center; font: 900 clamp(26px, 5vw, 46px) var(--display); letter-spacing: .2em; color: #ffffff2e; pointer-events: none; }
+.word b { color: var(--gold); }
+.cur { position: absolute; left: 0; top: 0; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; border: 2px solid var(--cy); box-shadow: 0 0 18px var(--cy), inset 0 0 10px rgba(30,242,255,.5); pointer-events: none; z-index: 6; will-change: transform; }
+.cur::before { content: ""; position: absolute; inset: 12px; border-radius: 50%; background: #fff; }
+.cur::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; background: conic-gradient(var(--gold) calc(var(--dw, 0) * 1turn), transparent 0); -webkit-mask: radial-gradient(circle, transparent 60%, #000 62%); mask: radial-gradient(circle, transparent 60%, #000 62%); }
+.cur.is-shut { border-color: var(--mag); box-shadow: 0 0 22px var(--mag); transform-origin: center; }
+.cur.is-click { animation: pop .28s ease-out; }
+@keyframes pop { 0% { outline: 3px solid var(--gold); outline-offset: 0; } 100% { outline: 3px solid transparent; outline-offset: 26px; } }
+.cur[hidden] { display: none; }
+
+/* side panel */
+.side { display: grid; gap: 14px; }
+.card { border: 1px solid var(--line); border-radius: 16px; background: rgba(255,255,255,.025); padding: 14px; }
+.card h3 { font: 700 11px var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--mag); margin-bottom: 10px; }
+.cam { position: relative; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: #000 center / 38px no-repeat; }
+.cam canvas { display: block; width: 100%; height: 100%; }
+.cam span { position: absolute; inset: 0; display: grid; place-items: center; font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #6d688c; text-align: center; padding: 10px; }
+.status { margin-top: 10px; font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); display: flex; align-items: center; gap: 8px; }
+.status i { width: 8px; height: 8px; border-radius: 50%; background: #5d587a; flex: none; }
+.status.is-on i { background: var(--cy); box-shadow: 0 0 10px var(--cy); }
+.status.is-warn i { background: var(--gold); box-shadow: 0 0 10px var(--gold); }
+.opt { display: grid; gap: 12px; font-size: 13.5px; color: var(--dim); }
+.opt label { display: flex; align-items: center; gap: 9px; cursor: pointer; }
+.opt input[type=range] { width: 100%; accent-color: var(--cy); }
+.opt input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--cy); flex: none; }
+.opt b { color: var(--ink); font-weight: 600; }
+.note { margin-top: 22px; max-width: 760px; font-size: 13.5px; color: var(--dim); }
+.note b { color: var(--ink); }
+.how { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 26px; }
+.how div { border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+.how b { display: block; font: 800 15px var(--display); letter-spacing: -.01em; text-transform: uppercase; margin-bottom: 6px; }
+.how span { font: 700 11px var(--mono); letter-spacing: .2em; color: var(--mag); display: block; margin-bottom: 10px; }
+.how p { color: var(--dim); font-size: 14px; }
+video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+@media (max-width: 900px) { .lab { grid-template-columns: minmax(0, 1fr); } .side { grid-template-columns: repeat(2, minmax(0, 1fr)); } .how { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .side { grid-template-columns: minmax(0, 1fr); } .arena { aspect-ratio: 4 / 5; } .lead { font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="pill" href="/">&larr; Back to $DMR</a>
+  <span class="tag">HANDS-FREE // TRY IT</span>
+</header>
+<main>
+  <h1>No hands. <em>Just you.</em></h1>
+  <p class="lead">Zach moves a cursor with <b>his mind</b>. You get the easy version: turn on your camera, move the cursor with your <b>head and eyes</b>, click with a <b>long blink</b>. Six small tasks, about two minutes.</p>
+
+  <div class="lab">
+    <div class="arena" id="arena">
+      <div class="arena__hud"><span id="hudTask">Ready</span><span>Time <b id="hudTime">0.0</b>s</span></div>
+      <div class="layer" id="layer"></div>
+      <div class="cur" id="cur" hidden></div>
+      <div class="arena__task" id="taskLine"></div>
+
+      <div class="screen" id="scrIntro">
+        <div class="screen__in">
+          <h2>Control the cursor without your hands</h2>
+          <p>Sit about an arm's length from the screen with your face lit from the front. Your camera picture <b>never leaves this page</b>.</p>
+          <button class="go" id="btnCam" type="button">Enable camera</button>
+          <button class="alt" id="btnMouse" type="button">No camera? Preview with the mouse</button>
+          <p class="err" id="introErr" hidden></p>
+        </div>
+      </div>
+      <div class="screen" id="scrLoad" hidden>
+        <div class="screen__in"><h2>Waking up the tracker…</h2><p id="loadMsg">Loading the face model. This takes a few seconds the first time.</p></div>
+      </div>
+      <div class="screen" id="scrCalib" hidden>
+        <div class="screen__in"><h2>Look at the middle</h2><p>Face the screen, keep your head straight and look at this text. <b id="calibMsg">Hold still…</b></p></div>
+      </div>
+      <div class="screen" id="scrReady" hidden>
+        <div class="screen__in">
+          <h2>You are the mouse now</h2>
+          <p>Turn your head a little to move the ring. To click, <b>close both eyes for half a second</b>, or just <b>hold the ring on a target</b>. Try it, then start.</p>
+          <button class="go" id="btnStart" type="button">Start the tasks</button>
+          <p>You can press this button with a blink.</p>
+        </div>
+      </div>
+      <div class="screen" id="scrDone" hidden>
+        <div class="screen__in">
+          <h2 id="doneTitle">Done. No hands.</h2>
+          <div class="score"><span><b id="doneTime">0.0</b>seconds</span><span><b id="doneMiss">0</b>wrong clicks</span></div>
+          <p id="doneMsg"></p>
+          <div class="row">
+            <a class="go" id="btnShare" href="#" target="_blank" rel="noopener">Share on X</a>
+            <button class="alt" id="btnAgain" type="button">Try again</button>
+            <a class="alt" href="/play">Play the game</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="side">
+      <div class="card">
+        <h3>Your camera</h3>
+        <div class="cam"><canvas id="camView" width="320" height="240"></canvas><span id="camOff">Camera is off</span></div>
+        <div class="status" id="status"><i></i><span id="statusTxt">Not tracking</span></div>
+      </div>
+      <div class="card">
+        <h3>Settings</h3>
+        <div class="opt">
+          <div><b>Sensitivity</b><input type="range" id="sens" min="0.5" max="3" step="0.05" value="1.5" aria-label="Sensitivity"></div>
+          <label><input type="checkbox" id="optBlink" checked><span><b>Blink to click</b> · close both eyes for half a second</span></label>
+          <label><input type="checkbox" id="optDwell" checked><span><b>Hold to click</b> · keep the ring on a target</span></label>
+          <label><input type="checkbox" id="optEyes" checked><span><b>Use eye direction</b> · turn off if the ring jitters</span></label>
+          <div class="row" style="justify-content:flex-start"><button class="alt" id="btnCenter" type="button">Re-centre</button><button class="alt" id="btnStop" type="button">Stop camera</button></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <p class="note"><b>Privacy:</b> the camera picture is processed inside your browser and is never uploaded, stored or sent anywhere. The face tracking model (Google MediaPipe) is downloaded once and runs on your device. Closing the page or pressing Stop camera turns the camera off.</p>
+
+  <div class="how">
+    <div><span>01</span><b>Pop the targets</b><p>Six targets, one at a time. Aim the ring and click each one.</p></div>
+    <div><span>02</span><b>Hold steady</b><p>Keep the ring inside the circle until it fills. Twice.</p></div>
+    <div><span>03</span><b>Run the gates</b><p>Steer the ring through five gates in order. No clicking.</p></div>
+    <div><span>04</span><b>Catch the coins</b><p>Six coins drift across the board. Touch each one with the ring.</p></div>
+    <div><span>05</span><b>Follow the drone</b><p>Stay on a moving target until its ring fills.</p></div>
+    <div><span>06</span><b>Spell DMR</b><p>Click the three letters in order on a big keypad.</p></div>
+  </div>
+</main>
+<video id="video" playsinline muted></video>
+<script type="module" src="handsfree.js"></script>
+</body>
+</html>
