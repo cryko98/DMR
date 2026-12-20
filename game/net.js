@@ -30,6 +30,7 @@ export function join(code, name, mode, skin = 0) {
       case 'welcome': NET.on = true; NET.id = m.id; NET.hostId = m.host; NET.phase = m.phase; NET.players.clear(); for (const p of m.players) NET.players.set(p.id, p); if (document.hidden) send({ t: 'afk', v: true }); call('welcome', m); call('room'); break;
       case 'join': NET.players.set(m.id, { id: m.id, name: m.name, mode: m.mode, skin: m.skin | 0, in: m.in }); call('room'); break;
       case 'leave': NET.players.delete(m.id); call('left', m.id); call('room'); break;
+      case 'out': call('out', m.id); break;
       case 'host': NET.hostId = m.id; call('room'); break;
       case 'start': NET.phase = 'match'; NET.seed = m.seed; NET.fill = m.fill; NET.players.clear(); for (const p of m.players) NET.players.set(p.id, p); NET.inMatch = true; call('start', m); call('room'); break;
       case 'end': NET.phase = 'lobby'; NET.inMatch = false; for (const p of NET.players.values()) p.in = false; call('end'); call('room'); break;

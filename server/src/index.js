@@ -1,6 +1,6 @@
 /* DMR: Last Man Rolln — room server. One Durable Object per room code: it keeps the member list,
    picks a host, and relays game messages between the (at most 10) players of that room. */
-const MAX_ROOMS = 5, ROOM_TTL = 180000, MAX_PLAYERS = 10, MAX_BYTES = 8192, MAX_MSGS_PER_SEC = 40;
+const MAX_ROOMS = 5, ROOM_TTL = 180000, MAX_PLAYERS = 10, MAX_BYTES = 8192, MAX_MSGS_PER_SEC = 40, SILENT_MS = 12000, AWAY_MS = 30000;
 const ORIGINS = [/^https:\/\/(www\.)?deadmanrolln\.fun$/, /^https:\/\/dmr-[a-z0-9-]+\.vercel\.app$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 const BAD = ['fuck', 'shit', 'nigg', 'fag', 'cunt', 'bitch', 'rape', 'hitler', 'nazi', 'kike', 'retard', 'whore', 'slut', 'dick', 'cock', 'pussy'];
 const cleanName = (s) => { let n = String(s || '').replace(/[^A-Za-z0-9_ .\-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16); const l = n.toLowerCase().replace(/[^a-z]/g, ''); if (!n || BAD.some((b) => l.includes(b))) n = 'Roller' + Math.floor(100 + Math.random() * 900); return n; };
@@ -57,7 +57,7 @@ export class Room {
     this.code = req.headers.get('x-room') || this.code;
     const pair = new WebSocketPair(), ws = pair[1]; ws.accept();
     if (this.clients.size >= MAX_PLAYERS) { ws.send(JSON.stringify({ t: 'full' })); ws.close(4001, 'room full'); return new Response(null, { status: 101, webSocket: pair[0] }); }
-    const c = { ws, id: this.next++, name: '', mode: '', skin: 0, in: false, ready: false, afk: false, n: 0, sec: 0 }; this.clients.set(c.id, c);
+    const c = { ws, id: this.next++, name: '', mode: '', skin: 0, in: false, ready: false, afk: false, n: 0, sec: 0, last: 0, afkT: 0, out: false }; this.clients.set(c.id, c);
     ws.addEventListener('message', (e) => this.onMessage(c, e.data));
     const bye = () => this.onClose(c); ws.addEventListener('close', bye); ws.addEventListener('error', bye);
     return new Response(null, { status: 101, webSocket: pair[0] });
@@ -74,15 +74,21 @@ export class Room {
       this.all({ t: 'join', id: c.id, name: c.name, mode: c.mode, skin: c.skin, in: c.in }); this.pickHost(); this.oneHero(); this.reg('claim'); return;
     }
     if (!c.ready) return;
-    if (m.t === 's') { if (!c.in) return; m.i = c.id; const s = JSON.stringify(m); for (const o of this.clients.values()) if (o !== c && o.in) this.send(o, s); return; }
+    this.sweep();
+    if (m.t === 's') { if (!c.in) return; c.last = Date.now(); m.i = c.id; const s = JSON.stringify(m); for (const o of this.clients.values()) if (o !== c && o.in) this.send(o, s); return; }
     if (m.t === 'start') {
       if (c.id !== this.host || this.phase !== 'lobby') return;
       this.phase = 'match'; this.opts = { seed: (m.seed >>> 0) || 1, fill: !!m.fill, diff: ['easy', 'normal', 'hard'].includes(m.diff) ? m.diff : 'normal' };
-      for (const o of this.clients.values()) o.in = o.ready;
+      { const now = Date.now(); for (const o of this.clients.values()) { o.in = o.ready; o.out = false; o.last = now; o.afkT = now; } }
       this.all({ t: 'start', ...this.opts, players: this.list() }); this.reg('claim'); return;
     }
     if (m.t === 'end') { if (c.id !== this.host || this.phase !== 'match') return; this.endMatch(); return; }
-    if (m.t === 'afk') { c.afk = !!m.v; this.pickHost(); return; }
+    if (m.t === 'afk') { c.afk = !!m.v; c.afkT = Date.now(); this.pickHost(); return; }
+  }
+  /* a player who went silent, or whose tab has been in the background too long, is out of the match: everyone counts them as eliminated */
+  sweep() {
+    const now = Date.now(); if (this.phase !== 'match' || now - (this.swept || 0) < 1000) return; this.swept = now;
+    for (const o of this.clients.values()) if (o.in && !o.out && (now - o.last > SILENT_MS || (o.afk && now - o.afkT > AWAY_MS))) { o.out = true; this.all({ t: 'out', id: o.id }); }
   }
   endMatch() { this.phase = 'lobby'; for (const o of this.clients.values()) o.in = false; this.all({ t: 'end' }); this.reg('claim'); }
   onClose(c) {
