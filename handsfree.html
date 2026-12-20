@@ -85,6 +85,7 @@ h1 em { font: 400 1.05em/.8 "Knewave", cursive; color: var(--cy); text-transform
 .cam { position: relative; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: #000 center / 38px no-repeat; }
 .cam canvas { display: block; width: 100%; height: 100%; }
 .cam span { position: absolute; inset: 0; display: grid; place-items: center; font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #6d688c; text-align: center; padding: 10px; }
+.cam span[hidden] { display: none; }
 .status { margin-top: 10px; font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); display: flex; align-items: center; gap: 8px; }
 .status i { width: 8px; height: 8px; border-radius: 50%; background: #5d587a; flex: none; }
 .status.is-on i { background: var(--cy); box-shadow: 0 0 10px var(--cy); }
