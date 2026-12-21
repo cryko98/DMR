@@ -294,6 +294,7 @@ const DEF_BINDS = { fire: ['Mouse0', 'Pad7'], aim: ['Mouse2', 'Pad6'], fwd: ['Ke
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } } };
 const BIND = {}; { const saved = store.get('dmr.binds') || {}; for (const [k] of ACTIONS) BIND[k] = Array.isArray(saved[k]) ? saved[k].filter((c) => typeof c === 'string') : DEF_BINDS[k].slice(); }
 let SENS = clamp(+store.get('dmr.sens') || 1, 0.3, 2.5), capture = null, swallowClick = false;
+const LINK_TURN = 1.7, turnK = () => (G.mode === 'link' ? LINK_TURN : 1); /* Neuralink: a small sideways cursor move turns further */
 const latch = { f: 0, boost: false, fire: false, jump: false, hop: false, flyT: 0, said: '' };
 /* thought HUD (Neuralink mode): shows viewers what is being done by cursor and click alone */
 const TH = { x: 0, y: 0, trail: [], n: 0, k: 0, l: 0, r: 0, sayT: 0, el: null, cv: null };
@@ -370,7 +371,7 @@ function pollPad(dt) {
   gp.buttons.forEach((bt, i) => { const d = bt.pressed || bt.value > 0.5; if (d !== !!pad.prev[i]) { pad.prev[i] = d; if (d) press('Pad' + i); else release('Pad' + i); } });
   const dz = (v) => Math.abs(v) < 0.18 ? 0 : v; pad.lx = dz(gp.axes[0] || 0); pad.ly = dz(gp.axes[1] || 0);
   const rx = dz(gp.axes[2] || 0), ry = dz(gp.axes[3] || 0);
-  if (inMatch() && (rx || ry)) { const k = SENS * (adsOn() ? 0.5 : 1); P.yaw -= rx * 2.8 * dt * k; P.pitch = clamp(P.pitch - ry * 1.8 * dt * k, -1.15, 0.9); }
+  if (inMatch() && (rx || ry)) { const k = SENS * (adsOn() ? 0.5 : 1); P.yaw -= rx * 2.8 * dt * k * turnK(); P.pitch = clamp(P.pitch - ry * 1.8 * dt * k, -1.15, 0.9); }
 }
 addEventListener('keydown', (e) => {
   if (capture) { e.preventDefault(); if (e.code === 'Escape') { capture = null; renderBinds(); } else if (!e.repeat) assign(e.code); return; }
@@ -388,7 +389,7 @@ addEventListener('mouseup', (e) => release('Mouse' + e.button));
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; fireHeld = false; });
 document.addEventListener('visibilitychange', () => { if (document.hidden && inMatch()) pause(); });
 addEventListener('pointermove', (e) => { mx = e.clientX; my = e.clientY; });
-document.addEventListener('mousemove', (e) => { if (locked && inMatch()) { const k = SENS * (adsOn() ? 0.5 : 1); P.yaw -= e.movementX * 0.0023 * k; P.pitch = clamp(P.pitch - e.movementY * 0.0021 * k, -1.15, 0.9); } });
+document.addEventListener('mousemove', (e) => { if (locked && inMatch()) { const k = SENS * (adsOn() ? 0.5 : 1); P.yaw -= e.movementX * 0.0023 * k * turnK(); P.pitch = clamp(P.pitch - e.movementY * 0.0021 * k, -1.15, 0.9); } });
 canvas.addEventListener('pointerdown', (e) => {
   mx = e.clientX; my = e.clientY; audioInit();
   if (G.state === 'intro') { doDrop(); return; }
