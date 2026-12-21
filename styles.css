@@ -535,3 +535,8 @@ h2, h3, p, .big, .statement__text { overflow-wrap: break-word; }
 .btn--hf { color: var(--cy); box-shadow: 0 0 0 1px var(--cy) inset, 0 0 24px -10px var(--cy); }
 .nav__links a[href="/handsfree"] { color: var(--cy); }
 @media (max-width: 1280px) { .nav__status { display: none; } .nav__links { gap: 18px; } .nav__links + .nav__status + * { margin-left: auto; } }
+
+/* ---------- film ---------- */
+.film { padding-bottom: 0; }
+.film__frame { margin: 0; border: 1px solid rgba(255,255,255,.12); border-radius: 14px; overflow: hidden; background: #000; box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+.film__frame video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
