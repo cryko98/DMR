@@ -288,11 +288,11 @@ body.touchmode #prompt { bottom: 34%; }
 /* ---------- game picker ---------- */
 .ov__back--2 { left: auto; right: 20px; }
 .pick { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 64px 24px 32px; overflow: auto; background: radial-gradient(120% 90% at 50% 0%, rgba(122,60,255,.4), transparent 60%), linear-gradient(180deg, #0a0520, #05030d); }
-.pick__in { width: min(980px, 100%); text-align: center; }
+.pick__in { width: min(1200px, 100%); text-align: center; }
 .pick__h { font: 900 clamp(30px, 6.4vw, 68px)/.95 var(--disp); letter-spacing: -.03em; text-shadow: 4px 4px 0 var(--mag), -3px -2px 0 var(--cy); }
 .pick__h em { font: 400 1.12em/.8 'Knewave', cursive; color: var(--gold); text-shadow: 0 5px 0 #a6257c; display: inline-block; transform: rotate(-4deg); margin-left: .12em; }
 .pick__sub { margin: 18px auto 30px; max-width: 520px; color: #d7d2ee; font-size: 16px; line-height: 1.5; }
-.pick__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; text-align: left; }
+.pick__grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; text-align: left; }
 .pcard { position: relative; display: grid; gap: 9px; align-content: start; padding: 0 0 22px; border-radius: 20px; overflow: hidden; border: 1.5px solid #ffffff26; background: rgba(10,7,24,.82); transition: transform .16s, border-color .16s, box-shadow .16s; }
 .pcard:hover, .pcard:focus-visible { transform: translateY(-5px); border-color: var(--cy); box-shadow: 0 18px 50px -18px rgba(30,242,255,.55), 0 0 0 3px rgba(30,242,255,.14); outline: none; }
 .pcard__img { display: block; aspect-ratio: 16 / 9; background: #120a2a center / cover no-repeat; border-bottom: 1.5px solid #ffffff1f; transition: transform .4s; }
@@ -303,4 +303,4 @@ body.touchmode #prompt { bottom: 34%; }
 .pcard b i { font: 400 1.08em/.8 'Knewave', cursive; color: var(--gold); margin-left: .1em; }
 .pcard__txt { margin: 0 22px; font-size: 14px; line-height: 1.45; color: #cfc9ea; }
 .pcard__go { justify-self: start; margin: 8px 22px 0; font: 900 14px var(--disp); letter-spacing: .06em; color: #0a0612; background: var(--gold); padding: 11px 26px; border-radius: 11px; box-shadow: 0 4px 0 #a6257c; }
-@media (max-width: 720px) { .pick__grid { grid-template-columns: 1fr; } .pick { place-items: start center; } }
+@media (max-width: 900px) { .pick__grid { grid-template-columns: 1fr; } .pick { place-items: start center; } }

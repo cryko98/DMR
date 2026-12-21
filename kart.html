@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Rolln GP — the $DMR kart race</title>
+<meta name="description" content="A three-lap kart race starring DeadManRolln in his rocket chair against seven karts. Steer with the cursor alone, or with three clicks.">
+<meta name="theme-color" content="#05030d">
+<link rel="icon" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Knewave&family=Manrope:wght@400;500;600;700&family=Unbounded:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="game/game.css">
+<link rel="stylesheet" href="gp/kart.css">
+<script type="importmap">{ "imports": { "three": "./game/vendor/three.module.js" } }</script>
+</head>
+<body class="kart">
+<canvas id="game"></canvas>
+
+<!-- HUD -->
+<div id="khud" hidden>
+  <div class="k-pos"><b id="kPos">8</b><sup id="kOrd">th</sup><span>/ 8</span></div>
+  <div class="k-top">
+    <div class="k-lap">LAP <b id="kLap">1</b>/3</div>
+    <div class="k-time" id="kTime">0:00.00</div>
+  </div>
+  <button type="button" class="k-pause" id="btnPause" aria-label="Pause">II</button>
+  <button type="button" class="k-item" id="kItem"><small>ITEM</small><b id="kItemName">—</b><i id="kItemHow">left click</i></button>
+  <div class="k-coins"><i></i><u><em id="kCoinBar"></em></u><b id="kCoins">0</b></div>
+  <canvas class="k-map" id="kMap" width="320" height="320"></canvas>
+  <div class="k-banner" id="kBanner" hidden><b></b><span></span></div>
+  <div class="k-wrong" id="kWrong" hidden>WRONG WAY</div>
+  <div class="k-steer" id="kSteer" hidden><span class="k-steer__mid"></span><i id="kSteerDot"></i><small>MOVE THE CURSOR LEFT OR RIGHT TO STEER</small></div>
+  <div class="k-lanes" id="kLanes" hidden><i></i><i></i><i></i><i></i><i></i><small>LEFT CLICK = LANE LEFT · WHEEL CLICK = ITEM · RIGHT CLICK = LANE RIGHT</small></div>
+  <div class="k-flash" id="kFlash"></div>
+</div>
+
+<!-- MENU -->
+<section class="ov" id="menu">
+  <a class="ov__back" href="/play">← all games</a>
+  <div class="ov__in">
+    <p class="kicker">NEURAL LINK // GAME MODE</p>
+    <h1><span>ROLLN</span><em>GP</em></h1>
+    <p class="sub">Three laps, seven karts and one rocket chair. Grab the item boxes, hit the boost pads and roll past every one of them.</p>
+    <div class="modes" role="radiogroup" aria-label="Controls">
+      <button class="mode" data-mode="link" role="radio">
+        <b>NEURALINK MODE</b>
+        <span>The chair drives itself forward and keeps itself on the road. You only choose the line. Nothing is held.</span>
+        <small id="linkHow">cursor left or right of centre = steer · left click = use item · right click = back on track</small>
+      </button>
+      <button class="mode" data-mode="kb" role="radio">
+        <b>STANDARD</b>
+        <span>Full control for keyboard, with drifting. On a phone, hold a thumb left or right of centre.</span>
+        <small>A D or arrows = steer · W = gas · S = brake · Space = drift · E or click = item · R = back on track</small>
+      </button>
+    </div>
+    <div class="row k-opts" id="linkOpts">
+      <button type="button" class="alt" id="btnCtl">Steering: cursor</button>
+      <button type="button" class="alt" id="btnSens">Sensitivity: normal</button>
+    </div>
+    <div class="row k-opts">
+      <button type="button" class="alt" id="btnDiff">Rivals: normal</button>
+      <button type="button" class="alt" id="btnMusicMenu">♪ Music: on</button>
+      <span class="alt k-bestpill">BEST <b id="menuBest">—</b></span>
+    </div>
+    <button class="go" id="btnPlay" disabled>START RACE</button>
+    <p class="fine" id="loadNote">Building the track…</p>
+  </div>
+</section>
+
+<!-- PAUSE -->
+<section class="ov ov--dim" id="pause" hidden>
+  <div class="ov__in ov__in--sm">
+    <h2>PAUSED</h2>
+    <button class="go" id="btnResume">RESUME</button>
+    <div class="row">
+      <button class="alt" id="btnRestart">Restart</button>
+      <button class="alt" id="btnSound">Sound: on</button>
+      <button class="alt" id="btnMusic">Music: on</button>
+      <button class="alt" id="btnMenuP">Change mode</button>
+      <a class="alt" href="/play">All games</a>
+    </div>
+  </div>
+</section>
+
+<!-- END -->
+<section class="ov ov--dim" id="end" hidden>
+  <div class="ov__in ov__in--sm">
+    <p class="kicker" id="endKicker">RACE OVER</p>
+    <h2 id="endTitle">FINISHED</h2>
+    <div class="stats"><div><b id="ePlace">1st</b><span>place</span></div><div><b id="eTime">0:00.00</b><span>time</span></div><div><b id="eCoins">0</b><span>coins</span></div></div>
+    <ol class="k-results" id="eList"></ol>
+    <p class="k-endmsg" id="endMsg"></p>
+    <button class="go" id="btnAgain">RACE AGAIN</button>
+    <div class="row">
+      <button class="alt alt--x" id="btnShare">Share on X</button>
+      <button class="alt" id="btnMenu">Change mode</button>
+      <a class="alt" href="/play">All games</a>
+    </div>
+    <div class="row">
+      <a class="alt" href="https://pump.fun/coin/63hc4n3M1wjJCie9Ri1t78971Ky51uH3MBkr1dYBpump" target="_blank" rel="noopener">Buy $DMR</a>
+      <a class="alt" href="/">Back to site</a>
+    </div>
+  </div>
+</section>
+
+<script type="module" src="gp/kart.js"></script>
+</body>
+</html>
