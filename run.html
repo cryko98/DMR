@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Rolln Rush — the $DMR endless roll</title>
+<meta name="description" content="An endless three-lane roll starring DeadManRolln in his rocket chair. Three clicks play it: left, jump, right.">
+<meta name="theme-color" content="#05030d">
+<link rel="icon" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Knewave&family=Manrope:wght@400;500;600;700&family=Unbounded:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="game/game.css">
+<link rel="stylesheet" href="rush/run.css">
+<script type="importmap">{ "imports": { "three": "./game/vendor/three.module.js" } }</script>
+</head>
+<body class="run">
+<canvas id="game"></canvas>
+
+<!-- HUD -->
+<div id="rhud" hidden>
+  <div class="r-score"><b id="rScore">0</b><span>SCORE</span></div>
+  <div class="r-side">
+    <div class="r-coins"><i></i><b id="rCoins">0</b></div>
+    <div class="r-mult" id="rMult">x1</div>
+  </div>
+  <div class="r-best">BEST <b id="rBest">0</b></div>
+  <div class="r-pows" id="rPows"></div>
+  <button type="button" class="r-pause" id="btnPause" aria-label="Pause">II</button>
+  <div class="r-banner" id="rBanner" hidden><b></b><span></span></div>
+  <div class="r-keys" id="rKeys">
+    <span data-k="l"><b>LEFT</b><small>left click</small></span>
+    <span data-k="j"><b>JUMP</b><small>wheel click</small></span>
+    <span data-k="r"><b>RIGHT</b><small>right click</small></span>
+  </div>
+  <div class="r-flash" id="rFlash"></div>
+</div>
+
+<!-- MENU -->
+<section class="ov" id="menu">
+  <a class="ov__back" href="/play">← all games</a>
+  <div class="ov__in">
+    <p class="kicker">NEURAL LINK // GAME MODE</p>
+    <h1><span>ROLLN</span><em>Rush</em></h1>
+    <p class="sub">Three lanes, one rocket chair and a city that does not want you to get through. Dodge the sell walls, hop the FUD, grab every $DMR coin.</p>
+    <div class="modes" role="radiogroup" aria-label="Controls">
+      <button class="mode" data-mode="link" role="radio">
+        <b>NEURALINK MODE</b>
+        <span>Three imagined clicks play the whole game. Nothing is held and nothing has to be aimed. The pace builds more gently and the gaps are longer.</span>
+        <small>left click = move left · wheel click = jump · right click = move right</small>
+      </button>
+      <button class="mode" data-mode="kb" role="radio">
+        <b>STANDARD</b>
+        <span>Full speed for keyboard, mouse or touch.</span>
+        <small>A D or arrows = lanes · Space or W = jump · the three mouse clicks work too · swipe on a phone</small>
+      </button>
+    </div>
+    <div class="r-legend">
+      <span><i class="lg lg--wall"></i><b>SELL WALL</b> change lane</span>
+      <span><i class="lg lg--bar"></i><b>FUD BARRIER</b> jump it</span>
+      <span><i class="lg lg--truck"></i><b>RUG TRUCK</b> stay clear</span>
+      <span><i class="lg lg--coin"></i><b>$DMR</b> collect</span>
+    </div>
+    <button class="go" id="btnPlay" disabled>ROLL OUT</button>
+    <p class="fine" id="loadNote">Loading the city…</p>
+    <div class="row">
+      <button type="button" class="alt" id="btnMusicMenu">♪ Music: on</button>
+      <span class="alt r-bestpill">BEST <b id="menuBest">0</b></span>
+    </div>
+  </div>
+</section>
+
+<!-- PAUSE -->
+<section class="ov ov--dim" id="pause" hidden>
+  <div class="ov__in ov__in--sm">
+    <h2>PAUSED</h2>
+    <button class="go" id="btnResume">RESUME</button>
+    <div class="row">
+      <button class="alt" id="btnRestart">Restart</button>
+      <button class="alt" id="btnSound">Sound: on</button>
+      <button class="alt" id="btnMusic">Music: on</button>
+      <a class="alt" href="/play">All games</a>
+    </div>
+  </div>
+</section>
+
+<!-- END -->
+<section class="ov ov--dim" id="end" hidden>
+  <div class="ov__in ov__in--sm">
+    <p class="kicker" id="endKicker">ROLL OVER</p>
+    <h2 id="endTitle">WRECKED</h2>
+    <div class="stats"><div><b id="eScore">0</b><span>score</span></div><div><b id="eDist">0 m</b><span>distance</span></div><div><b id="eCoins">0</b><span>coins</span></div></div>
+    <p class="r-endmsg" id="endMsg"></p>
+    <button class="go" id="btnAgain">ROLL AGAIN</button>
+    <div class="row">
+      <button class="alt alt--x" id="btnShare">Share on X</button>
+      <button class="alt" id="btnMenu">Change mode</button>
+      <a class="alt" href="/play">All games</a>
+    </div>
+    <div class="row">
+      <a class="alt" href="https://pump.fun/coin/63hc4n3M1wjJCie9Ri1t78971Ky51uH3MBkr1dYBpump" target="_blank" rel="noopener">Buy $DMR</a>
+      <a class="alt" href="/">Back to site</a>
+    </div>
+  </div>
+</section>
+
+<script type="module" src="rush/run.js"></script>
+</body>
+</html>

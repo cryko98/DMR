@@ -72,13 +72,45 @@
   <div id="prompt" hidden></div>
 </div>
 
+<!-- GAME PICKER: shown first, unless the link is a room invite or already names a game -->
+<section class="pick" id="pick" hidden>
+  <a class="ov__back" href="/">← back to $DMR</a>
+  <div class="pick__in">
+    <p class="kicker">NEURAL LINK // GAME MODE</p>
+    <h1 class="pick__h">PICK YOUR <em>game</em></h1>
+    <p class="pick__sub">Two games, one hero. Both are playable with nothing but a cursor and its clicks.</p>
+    <div class="pick__grid">
+      <button type="button" class="pcard" id="pickRoyale">
+        <span class="pcard__img" style="background-image:url(game/assets/pick-royale.jpg)"></span>
+        <span class="pcard__tag">3D BATTLE ROYALE · ONLINE ROOMS</span>
+        <b>LAST MAN <i>Rolln</i></b>
+        <span class="pcard__txt">Drop onto the island, outrun the storm and be the last one rolling. Solo against bots or with up to 10 players in a room.</span>
+        <span class="pcard__go">PLAY</span>
+      </button>
+      <a class="pcard" href="/run">
+        <span class="pcard__img" style="background-image:url(game/assets/pick-run.jpg)"></span>
+        <span class="pcard__tag pcard__tag--new">NEW · ENDLESS ROLL</span>
+        <b>ROLLN <i>Rush</i></b>
+        <span class="pcard__txt">Three lanes through a neon city. Dodge sell walls, hop the FUD, collect $DMR. Three clicks play it all.</span>
+        <span class="pcard__go">PLAY</span>
+      </a>
+    </div>
+  </div>
+</section>
+<script>
+  (function () { var q = new URLSearchParams(location.search), p = document.getElementById('pick'); if (!q.has('room') && !q.has('game')) p.hidden = false;
+    document.getElementById('pickRoyale').addEventListener('click', function () { p.hidden = true; try { history.replaceState(null, '', location.pathname + '?game=royale'); } catch (e) {} });
+    addEventListener('DOMContentLoaded', function () { var b = document.getElementById('btnGames'); if (b) b.addEventListener('click', function (e) { e.preventDefault(); p.hidden = false; try { history.replaceState(null, '', location.pathname); } catch (err) {} }); }); })();
+</script>
+
 <!-- MENU -->
 <section class="ov" id="menu">
   <a class="ov__back" href="/">← back to $DMR</a>
+  <a class="ov__back ov__back--2" href="/play" id="btnGames">⇄ all games</a>
   <div class="ov__in">
     <p class="kicker">NEURAL LINK // GAME MODE</p>
     <h1><span>LAST MAN</span><em>Rolln</em></h1>
-    <p class="sub">One island. Twenty-two market villains. One rocket chair. Drop in, outrun the storm, be the last one rolling.</p>
+    <p class="sub">One island. Nineteen market villains. One rocket chair. Drop in, outrun the storm, be the last one rolling.</p>
     <div class="modes" role="radiogroup" aria-label="Controls">
       <button class="mode" data-mode="link" role="radio">
         <b>NEURALINK MODE</b>

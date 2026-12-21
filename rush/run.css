@@ -1,0 +1,56 @@
+/* Rolln Rush: HUD and the few menu pieces game.css does not have */
+body.run { cursor: default; }
+#rhud { position: fixed; inset: 0; z-index: 10; pointer-events: none; font-family: var(--mono); }
+.r-score { position: absolute; top: max(16px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); text-align: center; }
+.r-score b { display: block; font: 900 clamp(34px, 6vw, 58px)/1 var(--disp); letter-spacing: -.02em; text-shadow: 3px 3px 0 var(--mag), -2px -2px 0 var(--cy); }
+.r-score span { font: 700 10px var(--mono); letter-spacing: .34em; color: #c9c4e6; }
+.r-side { position: absolute; top: max(18px, env(safe-area-inset-top)); right: 76px; display: flex; gap: 10px; align-items: center; }
+.r-coins { display: flex; align-items: center; gap: 8px; padding: 8px 14px 8px 9px; border-radius: 999px; background: rgba(10,7,24,.72); border: 1px solid #ffd23a66; }
+.r-coins i { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3b0, #ffd23a 45%, #c98a00); box-shadow: 0 0 14px rgba(255,210,58,.7); }
+.r-coins b { font: 800 17px var(--disp); color: var(--gold); }
+.r-mult { font: 900 17px var(--disp); padding: 8px 13px; border-radius: 999px; background: rgba(10,7,24,.72); border: 1px solid #ffffff33; color: #c9c4e6; transition: color .2s, border-color .2s, box-shadow .2s; }
+.r-mult.is-hot { color: #0a0612; background: var(--cy); border-color: var(--cy); box-shadow: 0 0 26px rgba(30,242,255,.7); }
+.r-best { position: absolute; top: max(22px, env(safe-area-inset-top)); left: 20px; font: 700 11px var(--mono); letter-spacing: .2em; color: #a59fc6; }
+.r-best b { color: #fff; margin-left: 6px; }
+.r-pause { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 18px; width: 44px; height: 44px; border-radius: 12px; pointer-events: auto; font: 900 14px var(--disp); letter-spacing: .1em; background: rgba(10,7,24,.72); border: 1px solid #ffffff33; }
+.r-pause:hover { border-color: var(--cy); }
+.r-pows { position: absolute; left: 20px; top: 62px; display: grid; gap: 8px; }
+.r-pow { display: grid; grid-template-columns: auto 110px; gap: 10px; align-items: center; font: 700 10px var(--mono); letter-spacing: .16em; padding: 7px 11px; border-radius: 10px; background: rgba(10,7,24,.72); border: 1px solid var(--c, #fff); color: var(--c, #fff); }
+.r-pow u { height: 5px; border-radius: 3px; background: #ffffff22; overflow: hidden; text-decoration: none; }
+.r-pow u i { display: block; height: 100%; width: 100%; background: var(--c, #fff); transform-origin: left; }
+.r-banner { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); text-align: center; animation: rban 1.9s ease-out both; white-space: nowrap; }
+.r-banner b { display: block; font: 900 clamp(22px, 4.6vw, 40px)/1 var(--disp); text-shadow: 3px 3px 0 var(--mag), -2px -2px 0 var(--cy); }
+.r-banner span { display: block; margin-top: 8px; font: 700 11px var(--mono); letter-spacing: .26em; color: var(--gold); }
+@keyframes rban { 0% { opacity: 0; transform: translateX(-50%) scale(.7); } 12% { opacity: 1; transform: translateX(-50%) scale(1.06); } 20% { transform: translateX(-50%) scale(1); } 78% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) translateY(-18px); } }
+.r-keys { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 10px; }
+.r-keys span { min-width: 104px; text-align: center; padding: 9px 12px; border-radius: 12px; background: rgba(10,7,24,.66); border: 1px solid #ffffff2e; transition: background .1s, border-color .1s, transform .1s; }
+.r-keys b { display: block; font: 800 12px var(--disp); letter-spacing: .06em; }
+.r-keys small { font: 500 9.5px var(--mono); letter-spacing: .1em; color: #a59fc6; text-transform: uppercase; }
+.r-keys span.is-on { background: var(--cy); border-color: var(--cy); transform: translateY(2px); }
+.r-keys span.is-on b, .r-keys span.is-on small { color: #0a0612; }
+.r-flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle at 50% 60%, transparent 30%, var(--fc, #ff2b4f)); transition: opacity .5s; }
+.r-flash.is-on { opacity: .32; transition: none; }
+
+.r-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; margin: 0 0 24px; font: 500 11px var(--mono); letter-spacing: .06em; color: #a59fc6; }
+.r-legend span { display: inline-flex; align-items: center; gap: 8px; }
+.r-legend b { color: #fff; font-weight: 700; }
+.lg { width: 16px; height: 16px; border-radius: 4px; display: inline-block; }
+.lg--wall { background: #ff2b4f; box-shadow: 0 0 12px #ff2b4f; height: 20px; width: 12px; }
+.lg--bar { background: var(--mag); box-shadow: 0 0 12px var(--mag); height: 7px; width: 20px; }
+.lg--truck { background: #2a2350; border: 1.5px solid var(--vio); width: 24px; height: 13px; }
+.lg--coin { background: radial-gradient(circle at 35% 30%, #fff3b0, #ffd23a 45%, #c98a00); border-radius: 50%; box-shadow: 0 0 12px rgba(255,210,58,.7); }
+.r-bestpill { pointer-events: none; }
+.r-bestpill b { color: var(--gold); margin-left: 6px; }
+.r-endmsg { margin: -8px 0 22px; font: 500 12px var(--mono); letter-spacing: .08em; color: var(--gold); min-height: 1.4em; }
+#end.is-best h2 { text-shadow: 3px 3px 0 #a6257c, -2px -2px 0 var(--gold); }
+
+@media (max-width: 640px) {
+  .r-best { display: none; }
+  .r-side { right: 70px; gap: 6px; }
+  .r-score { left: 20px; transform: none; text-align: left; }
+  .r-pows { top: 92px; }
+  .r-keys span { min-width: 84px; padding: 8px; }
+  .modes { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 600px) { #menu .ov__in { padding-top: 46px; } }
