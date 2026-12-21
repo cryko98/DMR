@@ -34,6 +34,7 @@ function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h
 addEventListener('resize', resize); resize();
 
 /* ---------- state ---------- */
+const TOTAL = 20;
 const BOT_NAMES = ['PaperHands_Pete', 'JeetLord', 'RugPullRick', 'FUDster', 'BearishBob', 'ExitLiquidity', 'SellWall', 'GasFeeGary', 'DumpItDan', 'WeakHands', 'MrFUD', 'TopBlaster', 'NGMI_Nate', 'RektRandy', 'SnipeBot9000', 'LiquidatedLarry', 'ShortSqueezed', 'PanicSellPaul', 'BagHolderBen', 'FOMO_Fred', 'DelistDave', 'WashTradeWill'];
 const PHASES = [{ wait: 38, shrink: 26, r: 150, dps: 2 }, { wait: 24, shrink: 20, r: 92, dps: 4 }, { wait: 20, shrink: 18, r: 52, dps: 6 }, { wait: 14, shrink: 15, r: 24, dps: 9 }, { wait: 10, shrink: 14, r: 0.5, dps: 14 }];
 const G = { state: 'menu', prev: 'menu', mode: isTouch ? 'touch' : 'link', t: 0, time: 0, live: false, lock: null, shake: 0, won: false, tip: 0, zone: { x: 0, z: 0, r: 270, fx: 0, fz: 0, fr: 270, tx: 0, tz: 0, tr: 270, phase: 0, timer: 0, shrinking: false, done: false } };
@@ -516,7 +517,8 @@ function newMatch() { /* online, everyone builds the same match from the host's 
 function newMatch0() {
   clearMatch();
   const nRemote = [...remotes.values()].filter((r) => r.in).length;
-  (NET.inMatch ? (NET.fill ? BOT_NAMES.slice(0, Math.max(0, BOT_NAMES.length - nRemote)) : []) : BOT_NAMES).forEach((name, i) => {
+  /* TOTAL rollers on the island: every human, then bots up to the total */
+  (NET.inMatch && !NET.fill ? [] : BOT_NAMES.slice(0, Math.max(0, TOTAL - 1 - (NET.inMatch ? nRemote : 0)))).forEach((name, i) => {
     const def = RIVALS[i % RIVALS.length], mesh = makeRival(def), pos = landSpot(20, 185);
     mesh.position.copy(pos); scene.add(mesh);
     bots.push({ idx: i, name, def, mesh, pos: mesh.position, yaw: Math.random() * 6.28, hp: DF.hp, maxHp: DF.hp, alive: true, goal: pos.clone(), goalT: 0, enemy: null, think: Math.random() * 0.5, fireCd: 1 + Math.random(), strafe: Math.random() < 0.5 ? 1 : -1, strafeT: 0, barT: 0, ph: Math.random() * 6, acc: rand(0.75, 1.15) });
