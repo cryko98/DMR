@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from './vendor/SkeletonUtils.js';
+import { bake } from './bake.js';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const load = (file) => new Promise((res, rej) => loader.load(new URL(`./assets/${file}`, import.meta.url).href, res, undefined, rej));
@@ -63,7 +64,7 @@ function sneaker(box) {
   const lace = new THREE.Mesh(new THREE.BoxGeometry(W * 0.5, H * 0.08, L * 0.36), dark); lace.position.set(0, H * 0.96, L * 0.08); lace.rotation.x = 0.25;
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(W * 1.03, H * 0.16, L * 0.3), blue); stripe.position.set(0, H * 0.52, -L * 0.02);
   g.add(upper, sole, collar, lace, stripe); g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  g.position.set(c.x, box.min.y - 0.004, c.z); return g;
+  bake(g); g.position.set(c.x, box.min.y - 0.004, c.z); return g;
 }
 
 function blaster(color) {
@@ -82,7 +83,7 @@ function blaster(color) {
   const mz = new THREE.Object3D(); mz.position.set(0, 0.04, 0.29);
   const flash = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), add(color, 0)); flash.position.copy(mz.position); mz.userData.flash = flash;
   g.add(frame, grip, slide, barrel, tip, guard, trig, sight, mz, flash); g.traverse((o) => { if (o.isMesh && o !== flash) o.castShadow = true; });
-  g.userData.muzzle = mz; return g;
+  bake(g, [mz, flash]); g.userData.muzzle = mz; return g;
 }
 
 function rocketPod(color) {
@@ -97,7 +98,7 @@ function rocketPod(color) {
   const f2 = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.46, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.23), add(0xffffff, 0.95)); f2.position.z = -0.34;
   const f3 = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.95, 14, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.47), add(color, 0.35)); f3.position.z = -0.34;
   g.add(f1, f2, f3); g.traverse((o) => { if (o.isMesh && ![f1, f2, f3, inner].includes(o)) o.castShadow = true; });
-  g.userData.flames = [f1, f2, f3]; return g;
+  bake(g, [f1, f2, f3]); g.userData.flames = [f1, f2, f3]; return g;
 }
 
 /* ---- retarget the animation library (Rigify "DEF-" names) onto the character (UE-style names) ---- */
@@ -180,7 +181,7 @@ export async function loadHero() {
   const bridge = new THREE.Mesh(new THREE.CapsuleGeometry(0.004, rx * 0.22, 3, 6).rotateZ(Math.PI / 2), frameM); bridge.position.set(0, 0.006, 0.004); shades.add(bridge);
   shades.position.set(0, eyeY, frontZ - hc.z - 0.012); hd.add(shades);
   hd.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  hd.updateMatrixWorld(true); headB.attach(hd);
+  bake(hd); hd.updateMatrixWorld(true); headB.attach(hd);
 
   /* skull print on the tee */
   const cc = box.chest.getCenter(new THREE.Vector3()), cs = box.chest.getSize(new THREE.Vector3());
@@ -238,7 +239,7 @@ export async function loadHero() {
     const spin = new THREE.Group(); w.add(spin);
     for (let i = 0; i < 6; i++) { const d = new THREE.Mesh(new THREE.CapsuleGeometry(0.005, 0.17, 3, 6), glow(col)); const a = i * 1.047; d.position.set(0, Math.cos(a) * 0.15, Math.sin(a) * 0.15); d.rotation.x = a; spin.add(d); }
     const halo = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.33, 40).rotateY(Math.PI / 2), add(col, 0.1)); halo.material.side = THREE.DoubleSide; w.add(halo);
-    wheels.push(spin);
+    bake(spin); wheels.push(spin);
   }
   const under = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.3).rotateX(-Math.PI / 2), add(CY, 0.22)); under.position.set(0, 0.012, 0); rig.add(under);
   under.material.map = ctex(64, 64, (c) => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); });
@@ -297,7 +298,7 @@ function rivalGear(kind, box, neon, bodyCol) {
     visor(0.036); const gm = M(new THREE.SphereGeometry(1, 20, 12), dark, 0, top - hs.y * 0.72, fz * 0.5); gm.scale.set(rx * 0.8, hs.y * 0.16, fz * 0.6);
     for (const sx of [-1, 1]) { const can = M(new THREE.CylinderGeometry(0.018, 0.018, 0.03, 12), std(0x555a70, { metalness: 0.8, roughness: 0.3 }), sx * rx * 0.62, top - hs.y * 0.76, fz * 0.72); can.rotation.z = Math.PI / 2; }
   }
-  return hd;
+  return bake(hd);
 }
 
 export async function loadRivals() {
