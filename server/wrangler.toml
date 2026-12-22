@@ -13,3 +13,15 @@ class_name = "Registry"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room", "Registry"]
+
+[[durable_objects.bindings]]
+name = "ACCOUNTS"
+class_name = "Accounts"
+
+[[durable_objects.bindings]]
+name = "ISLAND"
+class_name = "Island"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Accounts", "Island"]

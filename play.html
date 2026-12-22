@@ -78,8 +78,18 @@
   <div class="pick__in">
     <p class="kicker">NEURAL LINK // GAME MODE</p>
     <h1 class="pick__h">PICK YOUR <em>game</em></h1>
-    <p class="pick__sub">Three games, one hero. All are playable with nothing but a cursor and its clicks.</p>
+    <p class="pick__sub">Meet everyone on the island, or play one of three other games. All of them work with nothing but a cursor and its clicks.</p>
     <div class="pick__grid">
+      <a class="pcard pcard--main" href="/island">
+        <span class="pcard__img" style="background-image:url(game/assets/pick-island.jpg)"></span>
+        <span class="pcard__body">
+          <span class="pcard__tag pcard__tag--new">NEW · MAIN GAME · MULTIPLAYER</span>
+          <b>ROLLN <i>Island</i></b>
+          <span class="pcard__txt">One Bahamas island, everyone on it at once. Fish off the pier, order a cocktail, build sand castles, dance, light fireworks and challenge whoever is standing next to you.</span>
+          <span class="pcard__live" id="isleLive" hidden></span>
+          <span class="pcard__go">JOIN THE ISLAND</span>
+        </span>
+      </a>
       <button type="button" class="pcard" id="pickRoyale">
         <span class="pcard__img" style="background-image:url(game/assets/pick-royale.jpg)"></span>
         <span class="pcard__tag">3D BATTLE ROYALE · ONLINE ROOMS</span>
@@ -105,6 +115,8 @@
   </div>
 </section>
 <script>
+  (function () { var l = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), e = document.getElementById('isleLive');
+    fetch((l ? 'http://' + location.hostname + ':8787' : 'https://dmr-rooms.dmr-rooms.workers.dev') + '/island/status').then(function (r) { return r.json(); }).then(function (s) { if (typeof s.n !== 'number') return; e.textContent = s.n + ' on the island now · DeadManRolln is ' + (s.zach ? 'online' : 'offline'); e.classList.toggle('on', !!s.zach); e.hidden = false; }).catch(function () {}); })();
   (function () { var q = new URLSearchParams(location.search), p = document.getElementById('pick'); if (!q.has('room') && !q.has('game')) p.hidden = false;
     document.getElementById('pickRoyale').addEventListener('click', function () { p.hidden = true; try { history.replaceState(null, '', location.pathname + '?game=royale'); } catch (e) {} });
     addEventListener('DOMContentLoaded', function () { var b = document.getElementById('btnGames'); if (b) b.addEventListener('click', function (e) { e.preventDefault(); p.hidden = false; try { history.replaceState(null, '', location.pathname); } catch (err) {} }); }); })();

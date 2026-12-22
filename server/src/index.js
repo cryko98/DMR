@@ -1,5 +1,7 @@
 /* DMR: Last Man Rolln — room server. One Durable Object per room code: it keeps the member list,
    picks a host, and relays game messages between the (at most 10) players of that room. */
+import { island, Accounts, Island } from './island.js';
+export { Accounts, Island };
 const MAX_ROOMS = 5, ROOM_TTL = 180000, MAX_PLAYERS = 10, MAX_BYTES = 8192, MAX_MSGS_PER_SEC = 40, SILENT_MS = 12000, AWAY_MS = 30000;
 const ORIGINS = [/^https:\/\/(www\.)?deadmanrolln\.fun$/, /^https:\/\/dmr-[a-z0-9-]+\.vercel\.app$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 const BAD = ['fuck', 'shit', 'nigg', 'fag', 'cunt', 'bitch', 'rape', 'hitler', 'nazi', 'kike', 'retard', 'whore', 'slut', 'dick', 'cock', 'pussy'];
@@ -9,6 +11,7 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url), m = url.pathname.match(/^\/room\/([A-Z0-9]{4,6})$/);
     const origin0 = req.headers.get('Origin') || '', cors = ORIGINS.some((r) => r.test(origin0)) ? { 'Access-Control-Allow-Origin': origin0, Vary: 'Origin' } : {};
+    if (url.pathname.startsWith('/island/')) return island(req, env, url, cors);
     if (url.pathname === '/rooms') { /* the open rooms, for the menu */ const list = await (await env.REGISTRY.get(env.REGISTRY.idFromName('all')).fetch('https://reg/list')).text(); return new Response(list, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors } }); }
     if (!m) return new Response('DMR rooms: ok', { status: 200 });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected a websocket', { status: 426 });
