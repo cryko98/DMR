@@ -1,5 +1,5 @@
 /* Rolln Island — sign-in (email code or Solana wallet signature), profiles, and the one shared world.
-   Secrets (never in the repo): ZACH_EMAIL, optional ZACH_WALLET, PEPPER.
+   Secrets (never in the repo): ZACH_EMAIL, optional ZACH_WALLET, ZACH_KEY (his private link, 32+ characters), PEPPER.
    Email addresses are not stored: an account is keyed by a peppered hash of the address. */
 import { SPOTS, SEATED, CHESTS, DRINKS, FISH, TRACKS, MAX_PLAYERS, CASTLE_STEPS, CASTLE_LIFE, HALF_X, Z0, Z1, BALL0, DOCK, height, cleanLook, randomLook, ZACH_LOOK } from '../../isle/shared.js';
 
@@ -31,7 +31,7 @@ export async function island(req, env, url, cors) {
   if (p === '/status') return wrap(await world().fetch('https://w/status'));
   if (!cors['Access-Control-Allow-Origin']) return new Response('forbidden', { status: 403 });
   if (p === '/ws') return req.headers.get('Upgrade') === 'websocket' ? world().fetch(req) : new Response('expected a websocket', { status: 426 });
-  if (req.method === 'POST' && /^\/(email|nonce|wallet|me|out|profile)$/.test(p)) {
+  if (req.method === 'POST' && /^\/(email|key|nonce|wallet|me|out|profile)$/.test(p)) {
     const body = await req.text(); if (body.length > 3000) return new Response('too big', { status: 413 });
     const r = await acc().fetch('https://a' + p, { method: 'POST', body, headers: { 'x-ip': req.headers.get('CF-Connecting-IP') || 'local', 'x-host': new URL(req.headers.get('Origin')).host } });
     if (p === '/profile' && r.ok) { const t = await r.text(); await world().fetch('https://w/profile', { method: 'POST', body: t }); return new Response(t, { headers: { 'Content-Type': 'application/json', ...cors } }); }
@@ -70,6 +70,10 @@ export class Accounts {
       const mail = normMail(b.email); if (!okMail(mail)) return err('bad_email');
       if (!this.limit(ip, 1, 60)) return err('slow', 429); const id = await mailId(env, mail);
       return this.login(id); /* no code to type: the address alone opens the account */
+    }
+    if (path === '/key') { /* his private link, /island#key=…: signs him in with nothing to type */
+      if (!this.limit(ip, 5, 60)) return err('slow', 429); const k = String(env.ZACH_KEY || ''); if (k.length < 32 || !env.ZACH_EMAIL || await sha(String(b.key || '')) !== await sha(k)) return err('bad_link', 401);
+      return this.login(await mailId(env, normMail(env.ZACH_EMAIL)));
     }
     if (path === '/nonce') {
       if (!okWallet(String(b.wallet))) return err('bad_wallet'); if (!this.limit(ip, 1, 60)) return err('slow', 429);
