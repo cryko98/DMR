@@ -139,8 +139,8 @@ export class Island {
       if (now - c.seen > (c.ready ? 40000 : 10000)) { this.drop(c, 'idle'); continue; }
       const g = c.pair; if (g && g.a === c) { if (dist(g.a, g.b) > 7) this.unpair(c, 'far'); else if (now > g.end) { if (g.k === 'rps' && (g.va || g.vb)) this.rps(g); else this.unpair(c, 'time'); } }
       if (c.drink >= 0 && now > c.drinkEnd) { c.drink = -1; this.all({ t: 'drink', id: c.id, d: -1 }); }
-      if (c.fish && !c.fish.bit && now > c.fish.at) { c.fish.bit = now; this.send(c, { t: 'bite', ms: c.zach ? 6000 : 3500 }); this.all({ t: 'splash', id: c.id }); }
-      if (c.fish && c.fish.bit && now > c.fish.bit + (c.zach ? 7000 : 4200)) { c.fish = null; this.send(c, { t: 'lost' }); this.all({ t: 'line', id: c.id, v: 0 }); }
+      if (c.fish && !c.fish.bit && now > c.fish.at) { c.fish.bit = now; this.send(c, { t: 'bite', ms: c.zach ? 10000 : 3500 }); this.all({ t: 'splash', id: c.id }); }
+      if (c.fish && c.fish.bit && now > c.fish.bit + (c.zach ? 11000 : 4200)) { c.fish = null; this.send(c, { t: 'lost' }); this.all({ t: 'line', id: c.id, v: 0 }); }
     }
     if (now - (this.slow || 0) < 1000) return; this.slow = now;
     for (const [i, k] of this.castles) if (now > k.end) { this.castles.delete(i); this.all({ t: 'castle', i, n: 0, by: [] }); }
@@ -153,14 +153,14 @@ export class Island {
   unpair(c, why) { const g = c.pair; if (!g) return; for (const p of [g.a, g.b]) p.pair = null; this.all({ t: 'end', a: g.a.id, b: g.b.id, why }); }
   begin(k, a, b) {
     if (!GAMES.has(k)) { this.all({ t: 'duo', k, a: a.id, b: b.id }); if (k === 'dance') a.dance = b.dance = 1; return; }
-    const g = { k, a, b, sa: 0, sb: 0, va: 0, vb: 0, end: Date.now() + (k === 'ttt' ? 45000 : a.zach || b.zach ? 25000 : 15000), board: Array(9).fill(0), turn: 1 }; a.pair = b.pair = g; this.all({ t: 'game', k, a: a.id, b: b.id });
+    const g = { k, a, b, sa: 0, sb: 0, va: 0, vb: 0, end: Date.now() + (k === 'ttt' ? (a.zach || b.zach ? 90000 : 45000) : a.zach || b.zach ? 25000 : 15000), board: Array(9).fill(0), turn: 1 }; a.pair = b.pair = g; this.all({ t: 'game', k, a: a.id, b: b.id });
   }
   rps(g) { /* both have picked (or time ran out): 1 rock, 2 paper, 3 scissors */
     const any = () => 1 + Math.floor(Math.random() * 3); g.va ||= any(); g.vb ||= any(); const w = g.va === g.vb ? 0 : (g.va - g.vb + 3) % 3 === 1 ? 1 : 2; if (w === 1) g.sa++; if (w === 2) g.sb++;
     const done = g.sa === 2 || g.sb === 2; this.all({ t: 'rps', a: g.a.id, b: g.b.id, va: g.va, vb: g.vb, w, sa: g.sa, sb: g.sb, done }); g.va = g.vb = 0; g.end = Date.now() + (g.a.zach || g.b.zach ? 25000 : 15000) + 2500; if (done) this.won(g, g.sa === 2 ? g.a : g.b);
   }
   won(g, c) { g.a.pair = g.b.pair = null; if (c) { const k = g.a.acc + g.b.acc, now = Date.now(); if (now - (this.prize.get(k) || 0) > 60000) { this.prize.set(k, now); this.shells(c, 5); } } }
-  ttt(g, i) { const v = g.turn; g.board[i] = v; g.turn = 3 - v; g.end = Date.now() + 45000; const L = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]].find((l) => l.every((q) => g.board[q] === v)), done = L ? v : g.board.every(Boolean) ? 3 : 0; this.all({ t: 'ttt', a: g.a.id, b: g.b.id, board: g.board, turn: g.turn, done, line: L || null }); if (done) this.won(g, done === 1 ? g.a : done === 2 ? g.b : null); }
+  ttt(g, i) { const v = g.turn; g.board[i] = v; g.turn = 3 - v; g.end = Date.now() + (g.a.zach || g.b.zach ? 90000 : 45000); const L = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]].find((l) => l.every((q) => g.board[q] === v)), done = L ? v : g.board.every(Boolean) ? 3 : 0; this.all({ t: 'ttt', a: g.a.id, b: g.b.id, board: g.board, turn: g.turn, done, line: L || null }); if (done) this.won(g, done === 1 ? g.a : done === 2 ? g.b : null); }
   leaveSpot(c) { if (c.fish) { c.fish = null; this.all({ t: 'line', id: c.id, v: 0 }); } if (c.spot >= 0) { c.spot = -1; this.all({ t: 'spot', id: c.id, s: -1 }); } }
   async onMessage(c, data) {
     if (typeof data !== 'string' || data.length > 1000) return; const now = Date.now(), sec = Math.floor(now / 1000); if (sec !== c.sec) { c.sec = sec; c.n = 0; } if (++c.n > 40) return this.drop(c, 'fast');
@@ -170,6 +170,7 @@ export class Island {
       for (const o of this.live()) if (o.acc === me.id) this.drop(o, 'elsewhere');
       if (this.live().length >= MAX_PLAYERS && !me.zach) return this.drop(c, 'full'); if (!this.cl.has(c.id)) return;
       const a = Math.random() * 6.28, q = 3 + Math.random() * 3; Object.assign(c, { acc: me.id, name: me.name, zach: me.zach, look: me.look, shells: me.shells, x: Math.sin(a) * q, z: 6 + Math.cos(a) * q, f: 0, ready: true, moved: now });
+      if (Array.isArray(m.at)) { /* back after a lost line or an update: same place as before */ const x = num(m.at[0], -HALF_X, HALF_X), z = num(m.at[1], Z0, Z1), f = num(m.at[2], -10, 10); if (x !== null && z !== null && f !== null) Object.assign(c, { x, z, f }); }
       if (!this.topAt || now - this.topAt > 60000) { this.topAt = now; this.top = await this.acc('/top', {}) || []; }
       this.send(c, { t: 'hi', id: c.id, now, me: this.pub(c), shells: c.shells, players: this.live().filter((o) => o !== c).map((o) => this.pub(o)), castles: this.castleList(), track: this.track, ball: { ...this.ball, ago: now - this.ball.at }, chest: this.chest, top: this.top });
       this.all({ t: 'join', p: this.pub(c) }, c); return;
@@ -184,8 +185,8 @@ export class Island {
       case 'ping': this.send(c, { t: 'pong' }); return;
       case 'chat': { if (!this.cool(c, 'chat', 900)) return; let s = String(m.s || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120); if (!s || /https?:|www\.|\.(com|io|xyz|fun|gg|me)\b/i.test(s)) return this.send(c, { t: 'no', why: 'link' }); s = s.replace(/[A-Za-z0-9@$!*]+/g, (w) => (BAD.some((b) => flat(w).includes(b)) ? '***' : w)); this.all({ t: 'chat', id: c.id, s }); return; }
       case 'emo': { const e = num(m.e, 0, 7); if (e === null || !this.cool(c, 'emo', 500)) return; c.dance = e === 1 ? 1 : 0; this.all({ t: 'emo', id: c.id, e: Math.floor(e) }); return; }
-      case 'ask': { const o = this.cl.get(m.to); if (!o || !o.ready || o === c || !DUO.has(m.k) || dist(o, c) > 6 || c.boat || o.boat || !this.cool(c, 'ask', 1200)) return; if (c.pair || o.pair) return this.send(c, { t: 'no', why: 'busy' }); c.ask = { to: o.id, k: m.k, at: now }; this.send(o, { t: 'asked', id: c.id, k: m.k }); this.send(c, { t: 'asking', id: o.id, k: m.k }); return; }
-      case 'ans': { const o = this.cl.get(m.id); if (!o || !o.ready || !o.ask || o.ask.to !== c.id || now - o.ask.at > 22000) return; const k = o.ask.k; o.ask = null; if (!m.ok) return this.send(o, { t: 'no', why: 'declined' }); if (c.pair || o.pair || dist(o, c) > 7) return this.send(c, { t: 'no', why: 'busy' }); this.begin(k, o, c); return; }
+      case 'ask': { const o = this.cl.get(m.to); if (!o || !o.ready || o === c || !DUO.has(m.k) || dist(o, c) > 6 || c.boat || o.boat || !this.cool(c, 'ask', 1200)) return; if (c.pair || o.pair) return this.send(c, { t: 'no', why: 'busy' }); c.ask = { to: o.id, k: m.k, at: now }; this.send(o, { t: 'asked', id: c.id, k: m.k, s: o.zach ? 45 : 20 }); this.send(c, { t: 'asking', id: o.id, k: m.k }); return; }
+      case 'ans': { const o = this.cl.get(m.id); if (!o || !o.ready || !o.ask || o.ask.to !== c.id || now - o.ask.at > (c.zach ? 47000 : 22000)) return; const k = o.ask.k; o.ask = null; if (!m.ok) return this.send(o, { t: 'no', why: 'declined' }); if (c.pair || o.pair || dist(o, c) > 7) return this.send(c, { t: 'no', why: 'busy' }); this.begin(k, o, c); return; }
       case 'pick': { const g = c.pair; if (!g || g.k !== 'rps') return; const v = num(m.v, 1, 3); if (v === null) return; const k = g.a === c ? 'va' : 'vb'; if (g[k]) return; g[k] = Math.floor(v); this.all({ t: 'ready', id: c.id }); if (g.va && g.vb) this.rps(g); return; }
       case 'mark': { const g = c.pair; if (!g || g.k !== 'ttt' || (g.turn === 1 ? g.a : g.b) !== c) return; const i = num(m.i, 0, 8); if (i === null || g.board[Math.floor(i)]) return; this.ttt(g, Math.floor(i)); return; }
       case 'quit': this.unpair(c, 'quit'); return;

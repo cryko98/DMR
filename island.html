@@ -15,6 +15,8 @@
 </head>
 <body>
 <canvas id="view" aria-label="Rolln Island"></canvas>
+<script>/* after an automatic update the last picture stays up until the new version is running */
+try { var p = sessionStorage.getItem('isle-pic'); sessionStorage.removeItem('isle-pic'); if (p && sessionStorage.getItem('isle-back')) { var h = document.createElement('div'); h.id = 'hold'; h.style.cssText = 'position:fixed;inset:0;z-index:50;background:#1bb8cb center/100% 100% no-repeat url(' + p + ')'; document.body.append(h); setTimeout(function () { h.remove(); }, 12000); } } catch (e) {}</script>
 <div id="tags" aria-hidden="true"></div>
 <div id="vig"></div>
 
@@ -37,7 +39,7 @@
     <button type="button" class="bb" id="bGo"><svg viewBox="0 0 24 24"><path d="M12 21s7-6 7-12A7 7 0 0 0 5 9c0 6 7 12 7 12Z"/><circle cx="12" cy="9" r="2.5"/></svg>Places</button>
     <button type="button" class="bb" id="bFol"><svg viewBox="0 0 24 24"><path d="m5 3 14 8-6 2-3 6Z"/></svg><span id="folT">Follow cursor: off</span></button>
   </div>
-  <div class="pop" id="popTalk" hidden><div class="chips" id="phr"></div><form id="chatF"><input id="chatI" maxlength="120" autocomplete="off" placeholder="Say something" aria-label="Chat message"><button type="submit">Send</button></form></div>
+  <div class="pop" id="popTalk" hidden><div class="hist" id="hist" hidden></div><div class="chips" id="phr"></div><form id="chatF"><input id="chatI" maxlength="120" autocomplete="off" placeholder="Say something" aria-label="Chat message"><button type="submit">Send</button></form></div>
   <div class="pop" id="popEmo" hidden><div class="chips" id="emos"></div></div>
   <div class="pop" id="popGo" hidden><div class="chips" id="gos"></div></div>
   <div class="act" id="act" hidden><p id="actT"></p><div id="actB"></div></div>

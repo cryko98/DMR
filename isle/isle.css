@@ -95,3 +95,22 @@ h2{font:400 32px/1 Knewave,cursive;margin:0 0 15px}
 .ttt{display:grid;grid-template-columns:repeat(3,78px);gap:7px;justify-content:center;background:#e9cf95;padding:9px;border-radius:18px}.ttt button{height:78px;border-radius:12px;background:#f8e6ba;font:800 42px/1 system-ui}.ttt button:hover:not(:disabled){background:#fff3d4}.ttt .x1{color:#d32f45}.ttt .o1{color:#0a7f93}.ttt .win{background:var(--sun)}
 @media (max-width:820px){.who>div{transform:translate(-50%,-60%);width:210px}.rps button{width:92px}.rps i{font-size:40px}.ttt{grid-template-columns:repeat(3,62px)}.ttt button{height:62px;font-size:32px}.game{width:max-content;max-width:calc(100vw - 20px)}.ask{width:max-content;max-width:92vw;top:150px}}
 @media (min-width:821px){.game--side{left:calc(50% + 70px);right:auto;bottom:auto;top:50%;transform:translateY(-50%)}}
+
+/* easy controls: cursor and click only, so everything is bigger and further apart */
+.easy .pill,.easy .tick{height:58px;border-radius:29px}.easy .ib{width:62px;height:62px}.easy .top-l,.easy .top-r,.easy .bar{gap:12px}
+.easy .bb{height:70px;padding:0 22px;font-size:17px;border-radius:21px}.easy .pop{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 84px);width:min(620px,calc(100vw - 28px));padding:16px;max-height:calc(100vh - 190px);overflow:auto}
+.easy .chips{gap:12px}.easy .chips button:not(.sw){min-height:62px;padding:0 20px;font-size:16px;border-radius:17px}.easy .sw{width:58px;height:58px}
+.easy .tabs{gap:10px}.easy .tabs button{min-height:60px;padding:0 19px;font-size:16px}.easy .alt,.easy .go,.easy #chatF button,.easy input{height:60px}.easy .wear__end .go,.easy .wear__end .alt{height:68px}.easy .wear{width:min(560px,100%)}
+.easy .x{width:64px;height:64px;font-size:34px}.easy .act{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 98px)}.easy #actB{gap:14px}.easy #actB button{min-height:76px;padding:10px 32px;font-size:19px}.easy #actB button.dr{width:124px;padding:12px 6px;font-size:15px}
+.easy .who{left:50%;top:50%;transform:none!important}.easy .who>div{transform:translate(-50%,-50%);width:min(460px,94vw);padding:16px}.easy .who .chips{grid-template-columns:1fr 1fr;gap:12px}.easy .who .chips button{text-align:center}.easy .who__t{margin-bottom:10px;font-size:19px}.easy .who__t button{width:64px;height:60px;font-size:32px}
+.easy .ask button{min-width:170px;height:76px;font-size:19px}.easy .ask div{gap:18px}.easy .rps{gap:16px}.easy .rps button{width:136px;padding:16px 0 18px}.easy .ttt{grid-template-columns:repeat(3,96px);gap:10px}.easy .ttt button{height:96px}.easy .game{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 90px)}.easy .game .lnk{padding:18px 26px;font-size:16px}
+.easy .hook{width:300px;height:300px;margin:-150px}.easy .sheet__in{width:min(600px,100%)}
+.roll{display:flex;gap:12px;margin-top:10px}.roll button{flex:1;font-size:17px}.roll button:disabled{opacity:.4}
+#shB{max-height:calc(88vh - 60px);overflow:auto}.easy #shB{max-height:calc(88vh - 135px);padding-right:4px}#shB h2{padding-right:52px}
+@media (min-width:821px){.easy.easy .game--side{bottom:auto}}
+@media (max-width:1240px){.easy .pill--zach b,.easy .tick span{display:none}.easy .pill--zach{padding:0 16px 0 9px}.easy .bb{padding:0 15px;font-size:15px}}
+@media (max-width:820px){.easy .bb{height:62px;padding:0 6px;font-size:14px}.easy .pill,.easy .ib{height:50px}.easy .ib{width:50px}.easy .tick{top:74px;height:44px}}
+
+.log .said{font-size:15px}.tag p{font-size:15px}
+.hist{max-height:190px;overflow:auto;margin-bottom:12px;padding:10px 12px;border-radius:14px;background:#fff;font-weight:500;line-height:1.5;overflow-wrap:anywhere}.hist b{font-weight:800}
+.pop:not([hidden])~.act{display:none}.easy .sheet .opt .alt{min-width:130px}
