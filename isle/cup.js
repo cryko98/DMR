@@ -2,7 +2,7 @@
    Each contest is a small simulation at 30 steps a second. A player only ever sends what they pressed; the server plays those
    presses through the same rules and works out the score itself, so a made-up score can't be sent.
    Only + - * / and integer maths in here: Math.sin and friends differ between browsers and would make the two sides disagree. */
-export const TPS = 30, NEED = 1000000, WINNERS = 3;
+export const TPS = 30, NEED = 500000, WINNERS = 3;
 export const JOIN_MS = 15 * 6e4, GAP_MS = 6e4, INTRO_MS = 20000, OUTRO_MS = 12000;
 /* fewer players than this when entries close: entries stay open for another ten minutes, as often as it takes (ext = all the extra time so far) */
 export const MIN_PLAYERS = 8, EXTRA_MS = 10 * 6e4;
