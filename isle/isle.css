@@ -157,3 +157,5 @@ h2{font:400 32px/1 Knewave,cursive;margin:0 0 15px}
 /* the host's "start anyway": alone at the left edge, away from every other button, asked again in the middle */
 .lbgo{position:absolute;left:14px;bottom:190px;background:var(--paper);box-shadow:var(--sh);pointer-events:auto}.lbgo[hidden]{display:none}.cgo{z-index:4}.cgo .go{display:block;margin:4px 0 26px}.cgo .alt{height:52px;padding:0 22px}
 @media (max-width:820px){.lbgo{bottom:auto;top:112px;left:12px}}
+.wwal{display:flex;align-items:center;gap:8px;margin:8px 0 10px;padding:5px 5px 5px 14px;border-radius:14px;background:#fff;font-weight:700}.wwal[hidden]{display:none}.wwal span{flex:1;min-width:0;white-space:nowrap}.wwal .alt{height:40px;padding:0 13px;font-size:14px}
+@media (max-width:820px){.wwal{font-size:13.5px;gap:6px;padding-left:10px}.wwal .alt{padding:0 10px;font-size:13px}}

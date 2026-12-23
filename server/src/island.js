@@ -35,7 +35,7 @@ export async function island(req, env, url, cors) {
   if (!cors['Access-Control-Allow-Origin']) return new Response('forbidden', { status: 403 });
   if (p === '/cup' || p.startsWith('/cup/')) return cup(req, env, p, acc, wrap);
   if (p === '/ws') return req.headers.get('Upgrade') === 'websocket' ? world().fetch(req) : new Response('expected a websocket', { status: 426 });
-  if (req.method === 'POST' && /^\/(email|key|nonce|wallet|me|out|profile)$/.test(p)) {
+  if (req.method === 'POST' && /^\/(email|key|nonce|wallet|link|me|out|profile)$/.test(p)) {
     const body = await req.text(); if (body.length > 3000) return new Response('too big', { status: 413 });
     const r = await acc().fetch('https://a' + p, { method: 'POST', body, headers: { 'x-ip': req.headers.get('CF-Connecting-IP') || 'local', 'x-host': new URL(req.headers.get('Origin')).host } });
     if (p === '/profile' && r.ok) { const t = await r.text(); await world().fetch('https://w/profile', { method: 'POST', body: t }); return new Response(t, { headers: { 'Content-Type': 'application/json', ...cors } }); }
@@ -49,7 +49,8 @@ export class Accounts {
     this.env = env; this.db = state.storage.sql; this.ips = new Map();
     this.db.exec(`CREATE TABLE IF NOT EXISTS acc(id TEXT PRIMARY KEY, name TEXT, nkey TEXT UNIQUE, look TEXT, fresh INT, made INT, shells INT DEFAULT 0, fish INT DEFAULT 0, best REAL DEFAULT 0, bestf TEXT DEFAULT '');
       CREATE TABLE IF NOT EXISTS ses(h TEXT PRIMARY KEY, acc TEXT, exp INT);
-      CREATE TABLE IF NOT EXISTS nonce(w TEXT PRIMARY KEY, msg TEXT, exp INT);`);
+      CREATE TABLE IF NOT EXISTS nonce(w TEXT PRIMARY KEY, msg TEXT, exp INT);
+      CREATE TABLE IF NOT EXISTS lnk(h TEXT PRIMARY KEY, wallet TEXT);`);
   }
   one(q, ...a) { return this.db.exec(q, ...a).toArray()[0]; }
   limit(ip, cost, max) { const now = Date.now(), r = this.ips.get(ip); if (this.ips.size > 5000) this.ips.clear(); if (!r || now > r.t) { this.ips.set(ip, { t: now + 600000, n: cost }); return true; } r.n += cost; return r.n <= max; }
@@ -63,10 +64,12 @@ export class Accounts {
       const zach = await this.isZach(id); let n = zach ? ZNAME : guest(); while (this.one('SELECT id FROM acc WHERE nkey=?', n.toLowerCase())) n = guest();
       this.db.exec('INSERT INTO acc(id,name,nkey,look,fresh,made) VALUES(?,?,?,?,1,?)', id, n, n.toLowerCase(), JSON.stringify(zach ? ZACH_LOOK : randomLook()), Date.now());
     }
-    const token = rndHex(32); this.db.exec('DELETE FROM ses WHERE exp<?', Date.now()); this.db.exec('INSERT INTO ses VALUES(?,?,?)', await sha(token), id, Date.now() + SESSION_MS);
+    const token = rndHex(32); this.db.exec('DELETE FROM ses WHERE exp<?', Date.now()); if (Date.now() - (this.swept || 0) > 36e5) { this.swept = Date.now(); this.db.exec('DELETE FROM lnk WHERE h NOT IN (SELECT h FROM ses)'); } this.db.exec('INSERT INTO ses(h,acc,exp) VALUES(?,?,?)', await sha(token), id, Date.now() + SESSION_MS);
     return Response.json({ ok: 1, token, me: await this.view(id) });
   }
   async who(token) { const s = typeof token === 'string' && token.length === 64 ? this.one('SELECT acc FROM ses WHERE h=? AND exp>?', await sha(token), Date.now()) : null; return s ? this.view(s.acc) : null; }
+  /* the wallet connected to this sign-in. It belongs to the browser that signed for it, not to the account: an email address alone opens an account, so it must never bring somebody's wallet along */
+  async walletOf(token, me) { const s = this.one('SELECT wallet FROM lnk WHERE h=?', await sha(token)); return s?.wallet || (me.id.startsWith('w:') ? me.id.slice(2) : ''); }
   /* the wallet that signed the message we handed out, or an error */
   async proof(b) {
     if (!okWallet(String(b.wallet)) || !/^[0-9a-f]{128}$/.test(String(b.sig))) return { err: 'bad_wallet' }; const n = this.one('SELECT * FROM nonce WHERE w=?', b.wallet); if (!n || n.exp < Date.now()) return { err: 'expired' };
@@ -97,7 +100,11 @@ export class Accounts {
     if (path === '/top') { const rows = this.db.exec('SELECT id,name,best,bestf FROM acc WHERE best>0 ORDER BY best DESC LIMIT 5').toArray(), out = []; for (const r of rows) out.push({ name: await this.isZach(r.id) ? ZNAME : r.name, best: r.best, f: r.bestf }); return Response.json(out); }
     const me = await this.who(b.token); if (!me) return err('signed_out', 401);
     if (path === '/me') return Response.json({ me });
-    if (path === '/cup') { /* the tournament asks: who is this, and which wallet have they proven to be theirs? */ if (b.wallet) { const r = await this.proof(b); return r.err ? err(r.err) : Response.json({ me, wallet: r.wallet }); } return Response.json({ me, wallet: me.id.startsWith('w:') ? me.id.slice(2) : '' }); }
+    if (path === '/cup') { /* the tournament asks: who is this, and which wallet have they proven to be theirs? */ if (b.wallet) { const r = await this.proof(b); return r.err ? err(r.err) : Response.json({ me, wallet: r.wallet }); } return Response.json({ me, wallet: await this.walletOf(b.token, me) }); }
+    if (path === '/link') { /* connect any wallet to this sign-in, at any time; off = forget it; neither = just ask */
+      if (b.off) this.db.exec('DELETE FROM lnk WHERE h=?', await sha(b.token)); else if (b.wallet) { if (me.zach) return err('zach'); const r = await this.proof(b); if (r.err) return err(r.err); this.db.exec('INSERT OR REPLACE INTO lnk(h,wallet) VALUES(?,?)', await sha(b.token), r.wallet); }
+      const w = await this.walletOf(b.token, me); return Response.json({ wallet: w && w.slice(0, 4) + '…' + w.slice(-4), own: me.id === 'w:' + w });
+    }
     if (path === '/out') { this.db.exec('DELETE FROM ses WHERE h=?', await sha(b.token)); return Response.json({ ok: 1 }); }
     if (path === '/profile') {
       let name = me.name; if (!me.zach) {
