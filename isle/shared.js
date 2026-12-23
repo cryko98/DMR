@@ -76,6 +76,7 @@ export const CASTLE_STEPS = 6, CASTLE_LIFE = 600000, DAY_MS = 720000;
 
 /* ---- looks. Every value is an index or a colour from these lists, so the server can check them ---- */
 export const LOOKS = {
+  sex: ['Boy', 'Girl'],
   skin: ['#ffdcc2', '#f3bf98', '#d99a6c', '#b0713f', '#80492a', '#54301d'],
   hairC: ['#2a1c14', '#5b3a22', '#9a6234', '#e0b45c', '#c4482b', '#8d8f98', '#f2f2f2', '#ff5fb0', '#3bbdf5'],
   color: ['#ffffff', '#20242e', '#6f7a88', '#1f6fe0', '#22b8e6', '#17b890', '#7bcf3a', '#ffd23f', '#ff8c2b', '#f2433f', '#ff6fae', '#8c55e8', '#7a4a2b', '#e9d8b4'],
@@ -87,7 +88,7 @@ export const LOOKS = {
   legs: ['Shorts', 'Long trousers', 'Swim shorts', 'Skirt'],
   feet: ['Barefoot', 'Flip-flops', 'Sneakers'],
 };
-export const LOOK_KEYS = { skin: 'skin', hairC: 'hairC', hair: 'hair', beard: 'beard', hat: 'hat', hatC: 'color', eyes: 'eyes', eyesC: 'color', top: 'top', topC: 'color', legs: 'legs', legsC: 'color', feet: 'feet', feetC: 'color' };
-export const ZACH_LOOK = { skin: 1, hairC: 1, hair: 1, beard: 2, hat: 1, hatC: 2, eyes: 1, eyesC: 1, top: 7, topC: 3, legs: 0, legsC: 1, feet: 2, feetC: 1 };
-export const cleanLook = (l, base) => { const o = {}; for (const k in LOOK_KEYS) { const n = LOOKS[LOOK_KEYS[k]].length, v = l && Number.isInteger(l[k]) ? l[k] : base ? base[k] : 0; o[k] = v >= 0 && v < n ? v : 0; } return o; };
-export const randomLook = () => { const o = {}; for (const k in LOOK_KEYS) o[k] = Math.floor(Math.random() * LOOKS[LOOK_KEYS[k]].length); if (Math.random() < 0.6) o.beard = 0; if (o.top === 6) o.top = 1; return o; };
+export const LOOK_KEYS = { sex: 'sex', skin: 'skin', hairC: 'hairC', hair: 'hair', beard: 'beard', hat: 'hat', hatC: 'color', eyes: 'eyes', eyesC: 'color', top: 'top', topC: 'color', legs: 'legs', legsC: 'color', feet: 'feet', feetC: 'color' };
+export const ZACH_LOOK = { sex: 0, skin: 1, hairC: 1, hair: 1, beard: 2, hat: 1, hatC: 2, eyes: 1, eyesC: 1, top: 7, topC: 3, legs: 0, legsC: 1, feet: 2, feetC: 1 };
+export const cleanLook = (l, base) => { const o = {}; for (const k in LOOK_KEYS) { const n = LOOKS[LOOK_KEYS[k]].length, v = l && Number.isInteger(l[k]) ? l[k] : base ? base[k] : 0; o[k] = v >= 0 && v < n ? v : 0; } if (o.sex && o.top === 6) o.top = 5; return o; };
+export const randomLook = () => { const o = {}; for (const k in LOOK_KEYS) o[k] = Math.floor(Math.random() * LOOKS[LOOK_KEYS[k]].length); if (Math.random() < 0.6) o.beard = 0; if (o.top === 6) o.top = 1; if (o.sex) { o.beard = 0; if (o.hair < 2) o.hair = 3; } else { if (o.top === 5) o.top = 0; if (o.legs === 3) o.legs = 0; } return o; };

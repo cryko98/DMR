@@ -4,7 +4,7 @@
    Settings (wrangler.toml): CUP_ID (a new name = a new tournament), CUP_OPEN (when entries open, ISO time; empty = no date yet,
    pages say "coming soon"). The names and wallets of the top three are shown to everyone at the end and stay up until
    CUP_ID changes; nobody else's wallet is ever shown. */
-import { TPS, NEED, WINNERS, TBA, JOIN_MS, GAP_MS, MIN_PLAYERS, EXTRA_MS, PLAY_MS, EVENTS, schedule, phaseAt, Run, okLog } from '../../isle/cup.js';
+import { TPS, NEED, WINNERS, TBA, JOIN_MS, GAP_MS, MIN_PLAYERS, EXTRA_MS, HOST_MIN, HOST_MS, PLAY_MS, EVENTS, schedule, phaseAt, Run, okLog } from '../../isle/cup.js';
 import { balances, nodeCheck } from './holders.js';
 import { Judge, why, count, human, humanCheck } from './judge.js';
 import { cleanChat } from './island.js';
@@ -19,7 +19,7 @@ export async function cup(req, env, p, acc, wrap) {
   /* a health check for the host: is the human check set up right, can wallets be looked up? Says nothing about anybody */
   if (p === '/cup/check' && req.method === 'GET') { if (!chk || Date.now() - chkAt > 30000) { chkAt = Date.now(); const [h, n] = await Promise.all([humanCheck(env), nodeCheck(env)]); chk = JSON.stringify({ human: h, nodes: n }); } return wrap(new Response(chk || '{}', { headers: { 'Content-Type': 'application/json' } })); }
   const w = p.match(/^\/cup\/ws\/([0-7])$/); if (w) return req.headers.get('Upgrade') === 'websocket' ? env.HEAT.get(env.HEAT.idFromName(cupId(env) + ':' + w[1])).fetch(new Request(req, { headers: new Headers([...req.headers, ['x-heat', w[1]]]) })) : new Response('expected a websocket', { status: 426 });
-  if (req.method !== 'POST' || !/^\/cup\/(me|join|remove|all|dev)$/.test(p)) return new Response('not found', { status: 404 });
+  if (req.method !== 'POST' || !/^\/cup\/(me|join|remove|all|start|dev)$/.test(p)) return new Response('not found', { status: 404 });
   const body = await req.text(); if (body.length > 5000) return new Response('too big', { status: 413 }); let b; try { b = JSON.parse(body) || {}; } catch (e) { b = {}; }
   if (p === '/cup/dev') return env.DEV ? wrap(await main(env).fetch('https://c/dev', post(b))) : new Response('not found', { status: 404 });
   const r = await acc().fetch('https://a/cup', post({ token: b.token, wallet: b.wallet, sig: b.sig })), a = await r.json(); if (!a.me) return wrap(Response.json(a, { status: r.status }));
@@ -34,9 +34,9 @@ export class Cup {
     state.blockConcurrencyWhile(() => this.load());
   }
   async load() {
-    this.ent.clear(); this.byAcc.clear(); this.openAt = await this.kv.get('openAt'); this.ext = await this.kv.get('ext') || 0; this.seeds = await this.kv.get('seeds'); this.final = await this.kv.get('final') || null; const sc = new Map(await this.kv.get('scores') || []);
+    this.ent.clear(); this.byAcc.clear(); this.openAt = await this.kv.get('openAt'); this.ext = await this.kv.get('ext') || 0; this.go = await this.kv.get('go') || 0; this.seeds = await this.kv.get('seeds'); this.final = await this.kv.get('final') || null; const sc = new Map(await this.kv.get('scores') || []);
     const set = Date.parse(this.env.CUP_OPEN || '') || TBA; if (!this.openAt) { this.openAt = set; this.seeds = [...crypto.getRandomValues(new Int32Array(EVENTS.length))]; await this.kv.put({ openAt: this.openAt, seeds: this.seeds }); }
-    if (!this.dev && set !== this.openAt && !this.final && !(await this.kv.get('checked'))) { this.openAt = set; this.ext = 0; await this.kv.put({ openAt: set, ext: 0 }); }
+    if (!this.dev && set !== this.openAt && !this.final && !(await this.kv.get('checked'))) { this.openAt = set; this.ext = this.go = 0; await this.kv.put({ openAt: set, ext: 0, go: 0 }); }
     for (const e of this.db.exec('SELECT * FROM ent').toArray()) this.keep({ ...e, look: JSON.parse(e.look), s: (sc.get(e.id) || [EVENTS.map(() => 0)])[0], f: (sc.get(e.id) || [0, 0])[1] || 0, fake: this.env.DEV && e.coins === 2e6 ? 2e6 : 0 }); this.sort(true); await this.plan();
   }
   keep(e) { this.ent.set(e.id, e); this.byAcc.set(e.acc, e); }
@@ -45,6 +45,7 @@ export class Cup {
   async plan() { if (this.openAt >= TBA) return this.kv.deleteAlarm(); const now = Date.now(), t = !(await this.kv.get('checked')) ? now < this.closeAt - 4500 ? this.closeAt - 4000 : this.closeAt + 1000 : !this.final ? this.endAt + 6000 : 0; if (t) await this.kv.setAlarm(Math.max(now + 500, t)); }
   /* too few players: ten more minutes to enter, and the lobby is told */
   async longer() {
+    if (this.go) return false; /* the host said start */
     const n = [...this.ent.values()].filter((e) => !e.out).length; if (n >= MIN_PLAYERS) return false; do this.ext += EXTRA_MS; while (this.closeAt <= Date.now()); await this.kv.put('ext', this.ext);
     const at = new Date(this.startAt).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }); this.said.push([++this.sayN, -1, 'Rolln Cup', 0, `${n} ${n === 1 ? 'player' : 'players'} so far. The cup needs at least ${MIN_PLAYERS} to start, so entries stay open for 10 more minutes. New start: ${at} ET. There is no player limit, bring your friends!`]); return true;
   }
@@ -68,11 +69,15 @@ export class Cup {
   pub(e) { return e && { id: e.id, heat: e.id % HEATS, out: e.out || 0, rank: this.rank.get(e.id) || 0, score: this.sum(e), s: e.s, wallet: e.wallet.slice(0, 4) + '…' + e.wallet.slice(-4) }; }
   async fetch(req) {
     const path = new URL(req.url).pathname, now = Date.now(), ph = phaseAt(this.openAt, now, this.ext); let b = {}; if (req.method === 'POST') try { b = await req.json(); } catch (e) { b = {}; } const err = (e, s = 400) => Response.json({ err: e }, { status: s });
-    if (path === '/state') { this.sort(); return Response.json({ now, openAt: this.openAt, ext: this.ext, phase: ph, n: this.rows.length, top: this.head, site: (this.env.TURNSTILE_SECRET && this.env.TURNSTILE_KEY) || '', final: this.final && this.final.map((w) => ({ id: w.id, name: w.name, look: w.look, score: w.score, wallet: w.wallet })) }); }
+    if (path === '/state') { this.sort(); return Response.json({ now, openAt: this.openAt, ext: this.ext, go: this.go, phase: ph, n: this.rows.length, top: this.head, site: (this.env.TURNSTILE_SECRET && this.env.TURNSTILE_KEY) || '', final: this.final && this.final.map((w) => ({ id: w.id, name: w.name, look: w.look, score: w.score, wallet: w.wallet })) }); }
     if (path === '/plan') return Response.json({ openAt: this.openAt, ext: this.ext, seeds: this.seeds });
     if (path === '/me') { /* once the courses open an entry belongs to the browser that started playing: nobody else can take over */ const e = this.byAcc.get(b.me.id); if (b.dev && e && (ph === 'gap' || ph === 'live')) { if (e.dev && e.dev !== b.dev) return Response.json({ locked: 1 }); if (b.play && !e.dev) { e.dev = b.dev; this.db.exec('UPDATE ent SET dev=? WHERE id=?', e.dev, e.id); } } else if (b.play && e?.dev && ph === 'live') return Response.json({ locked: 1 }); }
     if (path === '/me') return Response.json({ zach: b.me.zach, in: this.pub(this.byAcc.get(b.me.id)) || null, ...(b.me.zach && this.final ? { notes: this.final.map((w) => { const twin = w.ip && [...this.ent.values()].find((e) => e.id !== w.id && e.ip === w.ip); return [...why(w.f || 0).map((n) => `Machine-like play in ${n}`), ...(twin ? [`Same internet connection as ${twin.name}`] : []), ...(w.coins === null ? ['The wallet balance could not be checked at the end'] : [])]; }) } : {}) });
     if (path === '/all') { /* everybody still in, for the host's list */ if (!b.me.zach) return err('nope', 403); this.sort(); return Response.json({ rows: this.rows.map((e) => [e.id, e.name, e.id % HEATS, ...e.s]) }); }
+    if (path === '/start') { /* too few players even in extra time: the host may start anyway. Entries close in half a minute, then the usual last minute */
+      if (!b.me.zach) return err('nope', 403); if (this.go) return Response.json({ ok: 1 }); if (ph !== 'open' || !this.ext) return err('closed'); const n = [...this.ent.values()].filter((e) => !e.out).length; if (n < HOST_MIN) return err('few');
+      this.go = 1; this.ext = Math.min(this.ext, now + HOST_MS - this.openAt - JOIN_MS); await this.kv.put({ go: 1, ext: this.ext }); this.said.push([++this.sayN, -1, 'Rolln Cup', 0, `DeadManRolln is starting the cup with ${n} players. Entries close in ${HOST_MS / 1000} seconds. Get ready!`]); await this.plan(); return Response.json({ ok: 1 });
+    }
     if (path === '/remove') { /* the host takes a winner off the podium; the next in line moves up */ if (!b.me.zach) return err('nope', 403); const e = this.ent.get(b.id); if (!this.final || !e || !this.final.some((w) => w.id === b.id)) return err('nope'); this.out(e, e.coins, 3); this.final = null; await this.kv.delete(['final', 'tries']); this.sort(true); await this.kv.setAlarm(now + 200); return Response.json({ ok: 1 }); }
     if (path === '/who') { const e = this.ent.get(b.id); return Response.json(e ? { name: e.name, look: e.look } : {}); }
     if (path === '/join') {
@@ -87,7 +92,7 @@ export class Cup {
     if (path === '/report') { /* from a heat, once a second */
       for (const [id, v, odd] of b.d) { const e = this.ent.get(id); if (e && Number.isInteger(v)) e.s[b.ev] = v; if (e && odd && b.final) { e.f |= 1 << b.ev; if (count(e.f) > 1 && !e.out) this.out(e, e.coins, 2); } } this.sort(b.final); if (b.final || b.d.length && now - this.saved > 10000) await this.save(); for (const id of b.lob || []) { const e = this.ent.get(id); if (e) e.seen = now; } if (b.zach) this.zachAt = now; for (const q of b.say || []) this.said.push([++this.sayN, ...q]); if (this.said.length > 80) this.said.splice(0, this.said.length - 80); this.lobby(); const r = {}; for (const id of b.ids) r[id] = this.rank.get(id) || 0; return Response.json({ top: this.head, n: this.rows.length, rank: r, sayN: this.sayN, say: this.said.filter((q) => q[0] > (b.cur || 0)), ...(b.room !== this.room.v ? { room: this.room } : {}) });
     }
-    if (path === '/dev' && this.env.DEV) { /* local tests only: move the clock, or start over */ this.dev = true;  if (b.reset) { this.db.exec('DELETE FROM ent'); this.said = []; await this.kv.delete(['openAt', 'ext', 'seeds', 'scores', 'final', 'checked', 'tries']); await this.kv.deleteAlarm(); await this.load(); } if (typeof b.open === 'number') { this.openAt = now + b.open; this.ext = 0; await this.kv.put({ openAt: this.openAt, ext: 0 }); await this.kv.delete('checked'); await this.plan(); } return Response.json({ openAt: this.openAt, ext: this.ext, phase: phaseAt(this.openAt, Date.now(), this.ext), final: this.final, out: [...this.ent.values()].filter((e) => e.out).length }); }
+    if (path === '/dev' && this.env.DEV) { /* local tests only: move the clock, or start over */ this.dev = true;  if (b.reset) { this.db.exec('DELETE FROM ent'); this.said = []; await this.kv.delete(['openAt', 'ext', 'go', 'seeds', 'scores', 'final', 'checked', 'tries']); await this.kv.deleteAlarm(); await this.load(); } if (typeof b.open === 'number') { this.openAt = now + b.open; this.ext = this.go = 0; await this.kv.put({ openAt: this.openAt, ext: 0, go: 0 }); await this.kv.delete('checked'); await this.plan(); } return Response.json({ openAt: this.openAt, ext: this.ext, phase: phaseAt(this.openAt, Date.now(), this.ext), final: this.final, out: [...this.ent.values()].filter((e) => e.out).length }); }
     return err('nope', 404);
   }
 }

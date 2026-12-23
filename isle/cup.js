@@ -6,6 +6,8 @@ export const TPS = 30, NEED = 1000000, WINNERS = 3;
 export const JOIN_MS = 15 * 6e4, GAP_MS = 6e4, INTRO_MS = 20000, OUTRO_MS = 12000;
 /* fewer players than this when entries close: entries stay open for another ten minutes, as often as it takes (ext = all the extra time so far) */
 export const MIN_PLAYERS = 8, EXTRA_MS = 10 * 6e4;
+/* once in extra time the host may start with fewer: this many at least, and entries close this soon */
+export const HOST_MIN = 2, HOST_MS = 30000;
 export const EVENTS = [
   { id: 'storm', name: 'Coconut Storm', secs: 75, how: 'Grab pearls while coconuts rain down. The shadow shows where one lands. Slip through the gaps in the barrel walls.', tip: 'Every 5 pearls without a hit raise your multiplier, up to x5. A hit costs 25 points and the multiplier.', keys: 'Hold and point where to run, or use WASD.' },
   { id: 'range', name: 'Cannon Range', secs: 75, how: 'Fire coconuts at the moving buoys. They take time to land, so aim ahead. Far ones take longer and pay more.', tip: 'Hits in a row pay up to double. A miss ends the streak and costs 5. Black mines cost 40.', keys: 'Point and click to fire.' },
