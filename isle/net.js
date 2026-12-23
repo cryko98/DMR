@@ -1,5 +1,7 @@
 /* Rolln Island — sign-in calls and the live connection */
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), HTTP_ = LOCAL ? `http://${location.hostname}:8787` : 'https://dmr-rooms.dmr-rooms.workers.dev', KEY = 'rolln-island'; export const HTTP = HTTP_;
+/* a random name for this browser, so that one tournament entry can't be played from two of them */
+let devId = ''; export const device = () => { if (devId) return devId; try { devId = localStorage.getItem('isle-device') || ''; } catch (e) { /* private window */ } if (!devId) { devId = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem('isle-device', devId); } catch (e) { /* kept until the page closes */ } } return devId; };
 export const token = { get() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return this.v || ''; } }, set(v) { this.v = v; try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch (e) { /* private mode */ } } };
 export async function api(p, body) { try { const r = await fetch(HTTP + '/island' + p, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' }); return await r.json(); } catch (e) { return { err: 'offline' }; } }
 export const net = { ws: null, id: 0, on: {} };
