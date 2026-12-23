@@ -5,6 +5,7 @@ import { Kit, M, U, HEAD, rbox, cyl, ball, cone, torus } from './kit.js';
 import { Person, damp } from './people.js';
 import { Fx } from './fx.js';
 import { STORM, RANGE, REEF, STACK, TPS, pack } from './cup.js';
+import { ZACH_LOOK } from './shared.js';
 
 const P = Math.PI, WOOD = '#b98755', DARK = '#2a2c36', WHITE = '#fbf6ea', cl = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
 const geo = (fn) => { const k = new Kit(); fn(k); return k.geo(); }, mesh = (g, m = M.gloss, cast = true) => { const o = new THREE.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; return o; };
@@ -121,7 +122,7 @@ class Lobby {
   }
   fit() { const st = this.st, tall = st.W < 821; this.cols = tall ? 6 : 12; this.gap = tall ? 1.75 : 2.3; const half = tall ? 5.6 : 14.6, d = tall ? 31 : 34; st.fov(tall ? 40 : 30, 2 * Math.atan(half / d * (tall ? 1 : st.W / Math.max(400, st.W - 560))) * 180 / P); st.cam.position.set(0, 10.5, 24); st.cam.lookAt(0, tall ? -1.6 : 2.6, -5); for (const [id] of this.p) this.place(id); }
   place(id) { const q = this.p.get(id); if (id === 0) { q.x = 0; q.z = 2.6; q.y = 0.26; return; } const c = this.cols, i = this.seat.indexOf(id), r = Math.floor(i / c), k = i % c, o = (k % 2 ? 1 : -1) * (Math.floor(k / 2) + 0.5); q.x = o * this.gap; q.y = 0.75 * (r + 1) + 0.05; q.z = -3.7 - r * 2; q.g.visible = r < 6; }
-  people(list, zach, me) { this.mine = me; const on = new Set(list.map((e) => e[0])); if (zach) on.add(0); for (const [id, q] of this.p) if (!on.has(id)) { q.dispose(); this.p.delete(id); const i = this.seat.indexOf(id); if (i >= 0) this.seat[i] = i ? -1 : -2; } const add = (id, look, z) => { if (this.p.has(id)) return; const q = new Person(this.st.scene, { look, zach: z, x: 0, z: 0, f: 0 }); this.p.set(id, q); if (id) { let i = id === me ? 0 : this.seat.indexOf(-1, 1); if (i < 0) i = this.seat.length; this.seat[i] = id; } this.place(id); if (id === me) q.detail(true); }; for (const [id, , look] of [...list].sort((a, b) => (b[0] === me) - (a[0] === me))) add(id, look, false); if (zach) add(0, null, true); }
+  people(list, zach, me) { this.mine = me; const on = new Set(list.map((e) => e[0])); if (zach) on.add(0); for (const [id, q] of this.p) if (!on.has(id)) { q.dispose(); this.p.delete(id); const i = this.seat.indexOf(id); if (i >= 0) this.seat[i] = i ? -1 : -2; } const add = (id, look, z) => { if (this.p.has(id)) return; const q = new Person(this.st.scene, { look, zach: z, x: 0, z: 0, f: 0 }); this.p.set(id, q); if (id) { let i = id === me ? 0 : this.seat.indexOf(-1, 1); if (i < 0) i = this.seat.length; this.seat[i] = id; } this.place(id); if (id === me) q.detail(true); }; for (const [id, , look] of [...list].sort((a, b) => (b[0] === me) - (a[0] === me))) add(id, look, false); if (zach) add(0, ZACH_LOOK, true); }
   move(id, e) { const q = this.p.get(id); if (q) { q.emote(e); q.till = this.st.clock + (e === 1 ? 8 : 4); } }
   head(id) { const q = this.p.get(id); return q && q.g.visible !== false ? this.st.screen(q.x, q.y + 2.5, q.z) : null; }
   draw(s, f, dt) { const t = this.st.clock; for (const q of this.p.values()) { if (q.till && t > q.till) { q.till = 0; q.emote(-1); } q.update(dt, t); } }
