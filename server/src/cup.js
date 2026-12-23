@@ -5,16 +5,19 @@
    pages say "coming soon"). The names and wallets of the top three are shown to everyone at the end and stay up until
    CUP_ID changes; nobody else's wallet is ever shown. */
 import { TPS, NEED, WINNERS, TBA, JOIN_MS, GAP_MS, PLAY_MS, EVENTS, schedule, phaseAt, Run, okLog } from '../../isle/cup.js';
-import { balances } from './holders.js';
-import { Judge, why, count, human } from './judge.js';
+import { balances, nodeCheck } from './holders.js';
+import { Judge, why, count, human, humanCheck } from './judge.js';
 import { cleanChat } from './island.js';
 export const HEATS = 8;
 const LATE = 3 * TPS, GRACE = 3500, cupId = (env) => env.CUP_ID || 'cup-1';
 const main = (env) => env.CUP.get(env.CUP.idFromName(cupId(env))), post = (o) => ({ method: 'POST', body: JSON.stringify(o) });
+let chk = null, chkAt = 0;
 let snap = null, snapAt = 0;
 
 export async function cup(req, env, p, acc, wrap) {
   if (p === '/cup' && req.method === 'GET') { if (!snap || Date.now() - snapAt > 900) { snapAt = Date.now(); snap = await (await main(env).fetch('https://c/state')).text(); } const o = JSON.parse(snap); o.now = Date.now(); return wrap(Response.json(o)); }
+  /* a health check for the host: is the human check set up right, can wallets be looked up? Says nothing about anybody */
+  if (p === '/cup/check' && req.method === 'GET') { if (!chk || Date.now() - chkAt > 30000) { chkAt = Date.now(); const [h, n] = await Promise.all([humanCheck(env), nodeCheck(env)]); chk = JSON.stringify({ human: h, nodes: n }); } return wrap(new Response(chk || '{}', { headers: { 'Content-Type': 'application/json' } })); }
   const w = p.match(/^\/cup\/ws\/([0-7])$/); if (w) return req.headers.get('Upgrade') === 'websocket' ? env.HEAT.get(env.HEAT.idFromName(cupId(env) + ':' + w[1])).fetch(new Request(req, { headers: new Headers([...req.headers, ['x-heat', w[1]]]) })) : new Response('expected a websocket', { status: 426 });
   if (req.method !== 'POST' || !/^\/cup\/(me|join|remove|dev)$/.test(p)) return new Response('not found', { status: 404 });
   const body = await req.text(); if (body.length > 5000) return new Response('too big', { status: 413 }); let b; try { b = JSON.parse(body) || {}; } catch (e) { b = {}; }

@@ -13,9 +13,16 @@ export async function ata(owner, mint = MINT) {
   const parts = [un58(owner), un58(TOKEN22), un58(mint)], tail = [un58(ATA), new TextEncoder().encode('ProgramDerivedAddress')];
   for (let bump = 255; bump >= 0; bump--) { const all = [...parts, new Uint8Array([bump]), ...tail], buf = new Uint8Array(all.reduce((a, p) => a + p.length, 0)); let o = 0; for (const p of all) { buf.set(p, o); o += p.length; } const h = new Uint8Array(await crypto.subtle.digest('SHA-256', buf)); if (!onCurve(h)) return to58(h); } return null;
 }
-const NODES = ['https://solana-rpc.publicnode.com', 'https://api.mainnet-beta.solana.com'];
+/* the last two often refuse calls that come from Cloudflare, so they are only the reserve (see /cup/check) */
+const NODES = ['https://solana.api.pocket.network', 'https://solana-mainnet.gateway.tatum.io', 'https://api.mainnet.solana.com', 'https://solana-rpc.publicnode.com', 'https://api.mainnet-beta.solana.com'];
 async function ask(env, method, params) {
   for (const u of [...(env.RPC_URL ? [env.RPC_URL] : []), ...NODES, NODES[0]]) try { const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(6000) }), j = await r.json(); if (j && j.result) return j.result; } catch (e) { /* next node */ } return null;
+}
+/* can each node be reached from here? Asked about the $DMR trading pool, which always holds more than enough */
+const POOL = '84ur2ZfNvubS6cw8WzRGFfiUQLioYw7c81NuR7ctfsh7';
+export async function nodeCheck(env) {
+  const at = await ata(POOL), one = async (u) => { try { const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getMultipleAccounts', params: [[at], { encoding: 'jsonParsed', commitment: 'confirmed' }] }), signal: AbortSignal.timeout(6000) }), j = await r.json(); return +j?.result?.value?.[0]?.data?.parsed?.info?.tokenAmount?.amount / 1e6 >= 1e6 ? 'ok' : 'failed ' + r.status; } catch (e) { return 'no answer'; } };
+  return { private: env.RPC_URL ? await one(env.RPC_URL) : 'none', public: await Promise.all(NODES.map(one)) };
 }
 /* whole coins per wallet, or null when no node answered: "could not check" is never the same as "has none" */
 export async function balances(env, wallets, need = 0) {

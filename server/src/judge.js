@@ -24,5 +24,12 @@ export const count = (f) => EVENTS.filter((e, i) => f & (1 << i)).length;
 /* Cloudflare Turnstile: "are you human" when entering. Only asked when both keys are set */
 export async function human(env, tok) {
   if (!env.TURNSTILE_SECRET) return true; if (typeof tok !== 'string' || !tok || tok.length > 2100) return false;
-  try { const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: tok }) }); return (await r.json()).success === true; } catch (e) { return false; }
+  try { const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: tok }) }); const j = await r.json(); return j.success === true || badKey(j); } catch (e) { return false; }
+}
+/* our own key is wrong or missing: that must not lock every player out, so the check is skipped (the play itself is still judged) */
+const badKey = (j) => (j['error-codes'] || []).some((c) => /-input-secret$/.test(c));
+/* does Cloudflare accept our secret? Sent with a made-up answer: only a complaint about the secret itself means it is wrong */
+export async function humanCheck(env) {
+  if (!env.TURNSTILE_SECRET || !env.TURNSTILE_KEY) return 'off';
+  try { const j = await (await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: 'check' }) })).json(); return badKey(j) ? 'wrong secret' : 'ok'; } catch (e) { return 'no answer'; }
 }
