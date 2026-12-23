@@ -4,7 +4,7 @@
    Settings (wrangler.toml): CUP_ID (a new name = a new tournament), CUP_OPEN (when entries open, ISO time; empty = no date yet,
    pages say "coming soon"). The names and wallets of the top three are shown to everyone at the end and stay up until
    CUP_ID changes; nobody else's wallet is ever shown. */
-import { TPS, NEED, WINNERS, TBA, JOIN_MS, GAP_MS, PLAY_MS, EVENTS, schedule, phaseAt, Run, okLog } from '../../isle/cup.js';
+import { TPS, NEED, WINNERS, TBA, JOIN_MS, GAP_MS, MIN_PLAYERS, EXTRA_MS, PLAY_MS, EVENTS, schedule, phaseAt, Run, okLog } from '../../isle/cup.js';
 import { balances, nodeCheck } from './holders.js';
 import { Judge, why, count, human, humanCheck } from './judge.js';
 import { cleanChat } from './island.js';
@@ -34,17 +34,23 @@ export class Cup {
     state.blockConcurrencyWhile(() => this.load());
   }
   async load() {
-    this.ent.clear(); this.byAcc.clear(); this.openAt = await this.kv.get('openAt'); this.seeds = await this.kv.get('seeds'); this.final = await this.kv.get('final') || null; const sc = new Map(await this.kv.get('scores') || []);
+    this.ent.clear(); this.byAcc.clear(); this.openAt = await this.kv.get('openAt'); this.ext = await this.kv.get('ext') || 0; this.seeds = await this.kv.get('seeds'); this.final = await this.kv.get('final') || null; const sc = new Map(await this.kv.get('scores') || []);
     const set = Date.parse(this.env.CUP_OPEN || '') || TBA; if (!this.openAt) { this.openAt = set; this.seeds = [...crypto.getRandomValues(new Int32Array(EVENTS.length))]; await this.kv.put({ openAt: this.openAt, seeds: this.seeds }); }
-    if (!this.dev && set !== this.openAt && !this.final && !(await this.kv.get('checked'))) { this.openAt = set; await this.kv.put('openAt', set); }
+    if (!this.dev && set !== this.openAt && !this.final && !(await this.kv.get('checked'))) { this.openAt = set; this.ext = 0; await this.kv.put({ openAt: set, ext: 0 }); }
     for (const e of this.db.exec('SELECT * FROM ent').toArray()) this.keep({ ...e, look: JSON.parse(e.look), s: (sc.get(e.id) || [EVENTS.map(() => 0)])[0], f: (sc.get(e.id) || [0, 0])[1] || 0, fake: this.env.DEV && e.coins === 2e6 ? 2e6 : 0 }); this.sort(true); await this.plan();
   }
   keep(e) { this.ent.set(e.id, e); this.byAcc.set(e.acc, e); }
-  get closeAt() { return this.openAt + JOIN_MS; } get startAt() { return this.closeAt + GAP_MS; } get endAt() { return this.startAt + PLAY_MS; }
+  get closeAt() { return this.openAt + JOIN_MS + this.ext; } get startAt() { return this.closeAt + GAP_MS; } get endAt() { return this.startAt + PLAY_MS; }
   /* the two moments when every wallet is looked at again: when entries close, and before the winners are named */
-  async plan() { if (this.openAt >= TBA) return this.kv.deleteAlarm(); const now = Date.now(), t = !(await this.kv.get('checked')) ? this.closeAt + 1000 : !this.final ? this.endAt + 6000 : 0; if (t) await this.kv.setAlarm(Math.max(now + 500, t)); }
+  async plan() { if (this.openAt >= TBA) return this.kv.deleteAlarm(); const now = Date.now(), t = !(await this.kv.get('checked')) ? now < this.closeAt - 4500 ? this.closeAt - 4000 : this.closeAt + 1000 : !this.final ? this.endAt + 6000 : 0; if (t) await this.kv.setAlarm(Math.max(now + 500, t)); }
+  /* too few players: ten more minutes to enter, and the lobby is told */
+  async longer() {
+    const n = [...this.ent.values()].filter((e) => !e.out).length; if (n >= MIN_PLAYERS) return false; do this.ext += EXTRA_MS; while (this.closeAt <= Date.now()); await this.kv.put('ext', this.ext);
+    const at = new Date(this.startAt).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }); this.said.push([++this.sayN, -1, 'Rolln Cup', 0, `${n} ${n === 1 ? 'player' : 'players'} so far. The cup needs at least ${MIN_PLAYERS} to start, so entries stay open for 10 more minutes. New start: ${at} ET. There is no player limit, bring your friends!`]); return true;
+  }
   async alarm() {
-    const now = Date.now(); if (now >= this.closeAt && !(await this.kv.get('checked'))) { await this.kv.put('checked', 1); const l = [...this.ent.values()].filter((e) => !e.out), b = await this.look(l); for (const e of l) { const v = b.get(e.wallet); if (v !== null && v < NEED) this.out(e, v); } this.sort(true); }
+    const now = Date.now(); if (now >= this.closeAt - 4500 && now < this.closeAt && !(await this.kv.get('checked'))) await this.longer();
+    else if (now >= this.closeAt && !(await this.kv.get('checked'))) { await this.kv.put('checked', 1); const l = [...this.ent.values()].filter((e) => !e.out), b = await this.look(l); for (const e of l) { const v = b.get(e.wallet); if (v !== null && v < NEED) this.out(e, v); } this.sort(true); /* still time to turn back if that left too few */ if (Date.now() < this.startAt - 12000 && await this.longer()) await this.kv.delete('checked'); }
     else if (now >= this.endAt + 4000 && !this.final) {
       const tries = (await this.kv.get('tries') || 0) + 1; await this.kv.put('tries', tries); this.sort(true); const win = []; let sure = true;
       for (let i = 0; i < this.rows.length && win.length < WINNERS && sure; i += 10) { const l = this.rows.slice(i, i + 10).filter((e) => this.sum(e) > 0), b = await this.look(l); for (const e of l) { if (win.length >= WINNERS) break; const v = b.get(e.wallet); if (v === null && tries < 20) { sure = false; break; } if (v !== null && v < NEED) this.out(e, v); else win.push({ id: e.id, name: e.name, look: e.look, score: this.sum(e), wallet: e.wallet, coins: v, f: e.f, ip: e.ip }); } }
@@ -61,9 +67,9 @@ export class Cup {
   async save() { this.saved = Date.now(); const l = [...this.ent.values()].filter((e) => this.sum(e) || e.f).map((e) => [e.id, [e.s, e.f]]); await this.kv.put('scores', l); }
   pub(e) { return e && { id: e.id, heat: e.id % HEATS, out: e.out || 0, rank: this.rank.get(e.id) || 0, score: this.sum(e), s: e.s, wallet: e.wallet.slice(0, 4) + '…' + e.wallet.slice(-4) }; }
   async fetch(req) {
-    const path = new URL(req.url).pathname, now = Date.now(), ph = phaseAt(this.openAt, now); let b = {}; if (req.method === 'POST') try { b = await req.json(); } catch (e) { b = {}; } const err = (e, s = 400) => Response.json({ err: e }, { status: s });
-    if (path === '/state') { this.sort(); return Response.json({ now, openAt: this.openAt, phase: ph, n: this.rows.length, top: this.head, site: (this.env.TURNSTILE_SECRET && this.env.TURNSTILE_KEY) || '', final: this.final && this.final.map((w) => ({ id: w.id, name: w.name, look: w.look, score: w.score, wallet: w.wallet })) }); }
-    if (path === '/plan') return Response.json({ openAt: this.openAt, seeds: this.seeds });
+    const path = new URL(req.url).pathname, now = Date.now(), ph = phaseAt(this.openAt, now, this.ext); let b = {}; if (req.method === 'POST') try { b = await req.json(); } catch (e) { b = {}; } const err = (e, s = 400) => Response.json({ err: e }, { status: s });
+    if (path === '/state') { this.sort(); return Response.json({ now, openAt: this.openAt, ext: this.ext, phase: ph, n: this.rows.length, top: this.head, site: (this.env.TURNSTILE_SECRET && this.env.TURNSTILE_KEY) || '', final: this.final && this.final.map((w) => ({ id: w.id, name: w.name, look: w.look, score: w.score, wallet: w.wallet })) }); }
+    if (path === '/plan') return Response.json({ openAt: this.openAt, ext: this.ext, seeds: this.seeds });
     if (path === '/me') { /* once the courses open an entry belongs to the browser that started playing: nobody else can take over */ const e = this.byAcc.get(b.me.id); if (b.dev && e && (ph === 'gap' || ph === 'live')) { if (e.dev && e.dev !== b.dev) return Response.json({ locked: 1 }); if (b.play && !e.dev) { e.dev = b.dev; this.db.exec('UPDATE ent SET dev=? WHERE id=?', e.dev, e.id); } } else if (b.play && e?.dev && ph === 'live') return Response.json({ locked: 1 }); }
     if (path === '/me') return Response.json({ zach: b.me.zach, in: this.pub(this.byAcc.get(b.me.id)) || null, ...(b.me.zach && this.final ? { notes: this.final.map((w) => { const twin = w.ip && [...this.ent.values()].find((e) => e.id !== w.id && e.ip === w.ip); return [...why(w.f || 0).map((n) => `Machine-like play in ${n}`), ...(twin ? [`Same internet connection as ${twin.name}`] : []), ...(w.coins === null ? ['The wallet balance could not be checked at the end'] : [])]; }) } : {}) });
     if (path === '/remove') { /* the host takes a winner off the podium; the next in line moves up */ if (!b.me.zach) return err('nope', 403); const e = this.ent.get(b.id); if (!this.final || !e || !this.final.some((w) => w.id === b.id)) return err('nope'); this.out(e, e.coins, 3); this.final = null; await this.kv.delete(['final', 'tries']); this.sort(true); await this.kv.setAlarm(now + 200); return Response.json({ ok: 1 }); }
@@ -72,7 +78,7 @@ export class Cup {
       const me = b.me, old = this.byAcc.get(me.id); if (me.zach) return err('zach'); if (old) return Response.json({ in: this.pub(old) }); if (ph !== 'open') return err(ph === 'soon' ? 'early' : 'closed'); if (!b.wallet) return err('need_wallet');
       if (!(await human(this.env, b.human))) return err('human'); if (this.db.exec('SELECT id FROM ent WHERE wallet=?', b.wallet).toArray().length) return err('wallet_used'); if (now - (this.busy.get(me.id) || 0) < 3000) return err('slow', 429); if (this.busy.size > 5000) this.busy.clear(); this.busy.set(me.id, now);
       const fake = this.env.DEV && typeof b.coins === 'number' ? b.coins : 0, v = fake || (await balances(this.env, [b.wallet], NEED)).get(b.wallet); if (v === null) return err('no_node', 503);  if (v < NEED) return Response.json({ err: 'poor', coins: Math.floor(v) }, { status: 400 });
-      if (this.byAcc.has(me.id)) return Response.json({ in: this.pub(this.byAcc.get(me.id)) }); if (phaseAt(this.openAt, Date.now()) !== 'open') return err('closed');
+      if (this.byAcc.has(me.id)) return Response.json({ in: this.pub(this.byAcc.get(me.id)) }); if (phaseAt(this.openAt, Date.now(), this.ext) !== 'open') return err('closed');
       /* only a fingerprint of the address is kept, to spot one person with several wallets */ const ip = b.ip ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(this.seeds.join() + b.ip)))].slice(0, 8).map((x) => x.toString(16).padStart(2, '0')).join('') : '';
       let id; try { id = this.db.exec('INSERT INTO ent(acc,wallet,name,look,coins,at,ip) VALUES(?,?,?,?,?,?,?) RETURNING id', me.id, b.wallet, me.name, JSON.stringify(me.look), v, now, ip).toArray()[0].id; } catch (e) { return err('wallet_used'); }
       const e = { id, acc: me.id, wallet: b.wallet, name: me.name, look: me.look, coins: v, at: now, out: 0, fake, ip, f: 0, s: EVENTS.map(() => 0) }; this.keep(e); this.sort(true); return Response.json({ in: this.pub(e) });
@@ -80,7 +86,7 @@ export class Cup {
     if (path === '/report') { /* from a heat, once a second */
       for (const [id, v, odd] of b.d) { const e = this.ent.get(id); if (e && Number.isInteger(v)) e.s[b.ev] = v; if (e && odd && b.final) { e.f |= 1 << b.ev; if (count(e.f) > 1 && !e.out) this.out(e, e.coins, 2); } } this.sort(b.final); if (b.final || b.d.length && now - this.saved > 10000) await this.save(); for (const id of b.lob || []) { const e = this.ent.get(id); if (e) e.seen = now; } if (b.zach) this.zachAt = now; for (const q of b.say || []) this.said.push([++this.sayN, ...q]); if (this.said.length > 80) this.said.splice(0, this.said.length - 80); this.lobby(); const r = {}; for (const id of b.ids) r[id] = this.rank.get(id) || 0; return Response.json({ top: this.head, n: this.rows.length, rank: r, sayN: this.sayN, say: this.said.filter((q) => q[0] > (b.cur || 0)), ...(b.room !== this.room.v ? { room: this.room } : {}) });
     }
-    if (path === '/dev' && this.env.DEV) { /* local tests only: move the clock, or start over */ this.dev = true;  if (b.reset) { this.db.exec('DELETE FROM ent'); this.said = []; await this.kv.delete(['openAt', 'seeds', 'scores', 'final', 'checked', 'tries']); await this.kv.deleteAlarm(); await this.load(); } if (typeof b.open === 'number') { this.openAt = now + b.open; await this.kv.put('openAt', this.openAt); await this.plan(); } return Response.json({ openAt: this.openAt, phase: phaseAt(this.openAt, Date.now()), final: this.final, out: [...this.ent.values()].filter((e) => e.out).length }); }
+    if (path === '/dev' && this.env.DEV) { /* local tests only: move the clock, or start over */ this.dev = true;  if (b.reset) { this.db.exec('DELETE FROM ent'); this.said = []; await this.kv.delete(['openAt', 'ext', 'seeds', 'scores', 'final', 'checked', 'tries']); await this.kv.deleteAlarm(); await this.load(); } if (typeof b.open === 'number') { this.openAt = now + b.open; this.ext = 0; await this.kv.put({ openAt: this.openAt, ext: 0 }); await this.kv.delete('checked'); await this.plan(); } return Response.json({ openAt: this.openAt, ext: this.ext, phase: phaseAt(this.openAt, Date.now(), this.ext), final: this.final, out: [...this.ent.values()].filter((e) => e.out).length }); }
     return err('nope', 404);
   }
 }
@@ -88,7 +94,7 @@ export class Cup {
 export class Heat {
   constructor(state, env) { this.env = env; this.cl = new Set(); this.runs = new Map(); this.ev = -1; this.timer = 0; this.plan = null; this.look = new Map(); this.done = -1; this.jd = new Map(); this.say = []; this.cur = 0; this.said = []; this.room = { v: 0, list: [], n: 0 }; }
   send(c, o) { try { c.ws.send(typeof o === 'string' ? o : JSON.stringify(o)); } catch (e) { /* closing */ } }
-  async getPlan() { const p = await (await main(this.env).fetch('https://c/plan')).json(); this.plan = { ...p, sch: schedule(p.openAt + JOIN_MS + GAP_MS) }; this.planAt = Date.now(); }
+  async getPlan() { const p = await (await main(this.env).fetch('https://c/plan')).json(); this.plan = { ...p, sch: schedule(p.openAt + JOIN_MS + GAP_MS + (p.ext || 0)) }; this.planAt = Date.now(); }
   async fetch(req) {
     this.no = +req.headers.get('x-heat') || 0; const pair = new WebSocketPair(), ws = pair[1]; ws.accept(); const c = { ws, ent: 0, zach: false, ready: false, watch: 0, seen: Date.now(), sec: 0, n: 0 }; this.cl.add(c);
     ws.addEventListener('message', (e) => { this.on(c, e.data).catch(() => {}); }); const bye = () => { if (this.cl.delete(c) && c.zach) this.eyes(c.watch, 0); }; ws.addEventListener('close', bye); ws.addEventListener('error', bye); if (!this.timer) this.timer = setInterval(() => this.tick().catch(() => {}), 500); return new Response(null, { status: 101, webSocket: pair[0] });

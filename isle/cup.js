@@ -4,6 +4,8 @@
    Only + - * / and integer maths in here: Math.sin and friends differ between browsers and would make the two sides disagree. */
 export const TPS = 30, NEED = 1000000, WINNERS = 3;
 export const JOIN_MS = 15 * 6e4, GAP_MS = 6e4, INTRO_MS = 20000, OUTRO_MS = 12000;
+/* fewer players than this when entries close: entries stay open for another ten minutes, as often as it takes (ext = all the extra time so far) */
+export const MIN_PLAYERS = 8, EXTRA_MS = 10 * 6e4;
 export const EVENTS = [
   { id: 'storm', name: 'Coconut Storm', secs: 75, how: 'Grab pearls while coconuts rain down. The shadow shows where one lands. Slip through the gaps in the barrel walls.', tip: 'Every 5 pearls without a hit raise your multiplier, up to x5. A hit costs 25 points and the multiplier.', keys: 'Hold and point where to run, or use WASD.' },
   { id: 'range', name: 'Cannon Range', secs: 75, how: 'Fire coconuts at the moving buoys. They take time to land, so aim ahead. Far ones take longer and pay more.', tip: 'Hits in a row pay up to double. A miss ends the streak and costs 5. Black mines cost 40.', keys: 'Point and click to fire.' },
@@ -13,7 +15,7 @@ export const EVENTS = [
 export const PLAY_MS = EVENTS.reduce((a, e) => a + INTRO_MS + e.secs * 1000 + OUTRO_MS, 0);
 /* from = the explanation starts, a..b = playing, end = the next one begins */
 export const schedule = (start) => { let t = start; return EVENTS.map((e) => { const o = { from: t, a: t + INTRO_MS, b: t + INTRO_MS + e.secs * 1000 }; t = o.end = o.b + OUTRO_MS; return o; }); };
-export const phaseAt = (openAt, now) => (now < openAt ? 'soon' : now < openAt + JOIN_MS ? 'open' : now < openAt + JOIN_MS + GAP_MS ? 'gap' : now < openAt + JOIN_MS + GAP_MS + PLAY_MS ? 'live' : 'done');
+export const phaseAt = (openAt, now, ext = 0) => { const c = openAt + JOIN_MS + ext; return now < openAt ? 'soon' : now < c ? 'open' : now < c + GAP_MS ? 'gap' : now < c + GAP_MS + PLAY_MS ? 'live' : 'done'; };
 
 /* one step of input in a single number: x and y 0..1023, b = pressed */
 export const pack = (x, y, b) => Math.max(0, Math.min(1023, Math.round(x))) + Math.max(0, Math.min(1023, Math.round(y))) * 1024 + (b ? 1048576 : 0);
