@@ -25,3 +25,23 @@ class_name = "Island"
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Accounts", "Island"]
+
+# the tournament on Rolln Island
+[vars]
+CUP_ID = "cup-1"
+# when entries open, e.g. "2026-12-30T18:00:00Z"; empty = "coming soon"
+CUP_OPEN = "2026-12-23T21:00:00Z"
+# "are you human" check when entering (Cloudflare Turnstile): the public site key here, the secret with: wrangler secret put TURNSTILE_SECRET
+TURNSTILE_KEY = "0x4AAAAAAG-PPSRD3Mbfmr6M"
+
+[[durable_objects.bindings]]
+name = "CUP"
+class_name = "Cup"
+
+[[durable_objects.bindings]]
+name = "HEAT"
+class_name = "Heat"
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Cup", "Heat"]

@@ -11,8 +11,10 @@ export const ISLET = { x: 67, z: 58, r: 14 };
 export const COURT = { x: -53, z: 21, w: 15, d: 8 };
 export const BALL0 = { x: -53, z: 19 };
 export const DOCK = { x: 98, z: -4 };
+/* the tournament deck in the bay */
+export const CUP = { x: -68, z: 62 };
 export const DECKS = [ /* wooden walkways above the water: x0, z0, x1, z1 */
-  [-35.6, 34, -32.4, 66], [-43, 62, -25, 66], [80, -5.6, 113, -2.4],
+  [-35.6, 34, -32.4, 66], [-43, 62, -25, 66], [80, -5.6, 113, -2.4], [-67, 27, -63.4, 54], [-85, 50, -51, 74],
 ];
 export const BRIDGE = { x0: 50, z0: 34, x1: 61, z1: 50, w: 2.2 };
 
@@ -45,6 +47,7 @@ for (let i = 0; i < 8; i++) { const a = i / 8 * P * 2 + 0.2; add('fire', FIRE.x 
 add('dj', 27.4, 9.4, P); add('works', 32.6, 9.4, P);
 add('pigs', 63.4, 56, 0.8); add('boat', 102, -3, 0); add('boat', 106, -3, 0); add('boat', 110, -3, 0);
 add('ticker', 0.5, -1.5, P); add('hammock', -45, 31.6, P / 2 + 0.35); add('hammock', 34, 30.8, P / 2 - 0.2);
+add('cup', CUP.x - 1.5, CUP.z + 1, P + 0.62); /* new ones go last: castles and seats are remembered by number */
 export const SPOTS = S;
 export const SEATED = new Set(['lounge', 'bar', 'fire', 'hammock', 'fish']);
 export const CHESTS = [[-70, 6], [-62, 26], [-44, 28], [-6, 29], [30, 29], [52, 20], [66, 6], [72, -16], [58, -34], [36, -44], [10, -50], [-14, -50], [-40, -38], [-62, -24], [74, 62], [60, 63], [-10, 14], [18, -8], [-68, -14], [48, 8]];

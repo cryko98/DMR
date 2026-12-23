@@ -1,7 +1,8 @@
 /* DMR: Last Man Rolln — room server. One Durable Object per room code: it keeps the member list,
    picks a host, and relays game messages between the (at most 10) players of that room. */
 import { island, Accounts, Island } from './island.js';
-export { Accounts, Island };
+import { Cup, Heat } from './cup.js';
+export { Accounts, Island, Cup, Heat };
 const MAX_ROOMS = 5, ROOM_TTL = 180000, MAX_PLAYERS = 10, MAX_BYTES = 8192, MAX_MSGS_PER_SEC = 40, SILENT_MS = 12000, AWAY_MS = 30000;
 const ORIGINS = [/^https:\/\/(www\.)?deadmanrolln\.fun$/, /^https:\/\/dmr-[a-z0-9-]+\.vercel\.app$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 const BAD = ['fuck', 'shit', 'nigg', 'fag', 'cunt', 'bitch', 'rape', 'hitler', 'nazi', 'kike', 'retard', 'whore', 'slut', 'dick', 'cock', 'pussy'];

@@ -2,6 +2,7 @@
    Secrets (never in the repo): ZACH_EMAIL, optional ZACH_WALLET, ZACH_KEY (his private link, 32+ characters), PEPPER.
    Email addresses are not stored: an account is keyed by a peppered hash of the address. */
 import { SPOTS, SEATED, CHESTS, DRINKS, FISH, TRACKS, MAX_PLAYERS, CASTLE_STEPS, CASTLE_LIFE, HALF_X, Z0, Z1, BALL0, DOCK, height, cleanLook, randomLook, ZACH_LOOK } from '../../isle/shared.js';
+import { cup } from './cup.js';
 
 const ZNAME = 'DeadManRolln', SESSION_MS = 30 * 864e5;
 const enc = new TextEncoder(), hex = (b) => [...new Uint8Array(b)].map((v) => v.toString(16).padStart(2, '0')).join('');
@@ -18,6 +19,8 @@ const BAD = ['fuck', 'shit', 'nigg', 'fag', 'cunt', 'bitch', 'rape', 'hitler', '
 const flat = (s) => s.toLowerCase().replace(/0/g, 'o').replace(/[1!|]/g, 'l').replace(/3/g, 'e').replace(/4/g, 'a').replace(/5/g, 's').replace(/[^a-z]/g, '');
 /* nobody but Zach may look like Zach */
 const fakeZach = (n) => { const f = flat(n).replace(/i/g, 'l'); return /deadman|rolln$|mcmanus|^zach/.test(f) || /deadmanro/.test(f); };
+/* what may be said in a chat: no links, no slurs. '' = not allowed */
+export function cleanChat(t) { const s = String(t || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120); return !s || /https?:|www\.|\.(com|io|xyz|fun|gg|me)\b/i.test(s) ? '' : s.replace(/[A-Za-z0-9@$!*]+/g, (w) => (BAD.some((b) => flat(w).includes(b)) ? '***' : w)); }
 const cleanName = (s) => String(s || '').replace(/[^A-Za-z0-9_ .\-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
 const NA = ['Sunny', 'Salty', 'Coral', 'Breezy', 'Lucky', 'Sandy', 'Golden', 'Mango', 'Tidal', 'Coco'], NB = ['Conch', 'Turtle', 'Pelican', 'Snapper', 'Sailor', 'Surfer', 'Parrot', 'Dolphin', 'Crab', 'Captain'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -30,6 +33,7 @@ export async function island(req, env, url, cors) {
   const wrap = async (r) => new Response(await r.text(), { status: r.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors } });
   if (p === '/status') return wrap(await world().fetch('https://w/status'));
   if (!cors['Access-Control-Allow-Origin']) return new Response('forbidden', { status: 403 });
+  if (p === '/cup' || p.startsWith('/cup/')) return cup(req, env, p, acc, wrap);
   if (p === '/ws') return req.headers.get('Upgrade') === 'websocket' ? world().fetch(req) : new Response('expected a websocket', { status: 426 });
   if (req.method === 'POST' && /^\/(email|key|nonce|wallet|me|out|profile)$/.test(p)) {
     const body = await req.text(); if (body.length > 3000) return new Response('too big', { status: 413 });
@@ -63,6 +67,12 @@ export class Accounts {
     return Response.json({ ok: 1, token, me: await this.view(id) });
   }
   async who(token) { const s = typeof token === 'string' && token.length === 64 ? this.one('SELECT acc FROM ses WHERE h=? AND exp>?', await sha(token), Date.now()) : null; return s ? this.view(s.acc) : null; }
+  /* the wallet that signed the message we handed out, or an error */
+  async proof(b) {
+    if (!okWallet(String(b.wallet)) || !/^[0-9a-f]{128}$/.test(String(b.sig))) return { err: 'bad_wallet' }; const n = this.one('SELECT * FROM nonce WHERE w=?', b.wallet); if (!n || n.exp < Date.now()) return { err: 'expired' };
+    this.db.exec('DELETE FROM nonce WHERE w=?', b.wallet); let good = false;
+    try { const k = await crypto.subtle.importKey('raw', un58(b.wallet), { name: 'Ed25519' }, false, ['verify']); good = await crypto.subtle.verify('Ed25519', k, Uint8Array.from(b.sig.match(/../g), (h) => parseInt(h, 16)), enc.encode(n.msg)); } catch (e) { good = false; } return good ? { wallet: b.wallet } : { err: 'bad_sig' };
+  }
   async fetch(req) {
     const path = new URL(req.url).pathname, ip = req.headers.get('x-ip') || '', env = this.env, now = Date.now(); let b; try { b = await req.json(); } catch (e) { b = {}; } if (!b || typeof b !== 'object') b = {};
     const err = (e, s = 400) => Response.json({ err: e }, { status: s });
@@ -80,18 +90,14 @@ export class Accounts {
       const msg = `${req.headers.get('x-host')} — sign in to Rolln Island\n\nWallet: ${b.wallet}\nCode: ${rndHex(12)}\n\nThis only proves the wallet is yours. It is not a transaction and it costs nothing.`;
       this.db.exec('DELETE FROM nonce WHERE exp<?', now); this.db.exec('INSERT OR REPLACE INTO nonce VALUES(?,?,?)', b.wallet, msg, now + 300000); return Response.json({ msg });
     }
-    if (path === '/wallet') {
-      if (!okWallet(String(b.wallet)) || !/^[0-9a-f]{128}$/.test(String(b.sig))) return err('bad_wallet'); const n = this.one('SELECT * FROM nonce WHERE w=?', b.wallet); if (!n || n.exp < now) return err('expired');
-      this.db.exec('DELETE FROM nonce WHERE w=?', b.wallet); let good = false;
-      try { const k = await crypto.subtle.importKey('raw', un58(b.wallet), { name: 'Ed25519' }, false, ['verify']); good = await crypto.subtle.verify('Ed25519', k, Uint8Array.from(b.sig.match(/../g), (h) => parseInt(h, 16)), enc.encode(n.msg)); } catch (e) { good = false; }
-      return good ? this.login('w:' + b.wallet) : err('bad_sig', 401);
-    }
+    if (path === '/wallet') { const r = await this.proof(b); return r.err ? err(r.err, r.err === 'bad_sig' ? 401 : 400) : this.login('w:' + r.wallet); }
     if (path === '/stat') { /* only the world object calls this one */
       this.db.exec('UPDATE acc SET shells=shells+?, fish=fish+? WHERE id=?', b.shells | 0, b.fish | 0, b.id); if (b.best > 0) this.db.exec('UPDATE acc SET best=?, bestf=? WHERE id=? AND best<?', b.best, b.bestf, b.id, b.best); return Response.json({ ok: 1 });
     }
     if (path === '/top') { const rows = this.db.exec('SELECT id,name,best,bestf FROM acc WHERE best>0 ORDER BY best DESC LIMIT 5').toArray(), out = []; for (const r of rows) out.push({ name: await this.isZach(r.id) ? ZNAME : r.name, best: r.best, f: r.bestf }); return Response.json(out); }
     const me = await this.who(b.token); if (!me) return err('signed_out', 401);
     if (path === '/me') return Response.json({ me });
+    if (path === '/cup') { /* the tournament asks: who is this, and which wallet have they proven to be theirs? */ if (b.wallet) { const r = await this.proof(b); return r.err ? err(r.err) : Response.json({ me, wallet: r.wallet }); } return Response.json({ me, wallet: me.id.startsWith('w:') ? me.id.slice(2) : '' }); }
     if (path === '/out') { this.db.exec('DELETE FROM ses WHERE h=?', await sha(b.token)); return Response.json({ ok: 1 }); }
     if (path === '/profile') {
       let name = me.name; if (!me.zach) {
@@ -183,7 +189,7 @@ export class Island {
         c.moved = now; if (far > 0.35) { if (c.spot >= 0) this.leaveSpot(c); if (c.dance) c.dance = 0; } c.x = x; c.z = z; c.f = f; c.mv = m.v ? 1 : 0; this.dirty.add(c); return;
       }
       case 'ping': this.send(c, { t: 'pong' }); return;
-      case 'chat': { if (!this.cool(c, 'chat', 900)) return; let s = String(m.s || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120); if (!s || /https?:|www\.|\.(com|io|xyz|fun|gg|me)\b/i.test(s)) return this.send(c, { t: 'no', why: 'link' }); s = s.replace(/[A-Za-z0-9@$!*]+/g, (w) => (BAD.some((b) => flat(w).includes(b)) ? '***' : w)); this.all({ t: 'chat', id: c.id, s }); return; }
+      case 'chat': { if (!this.cool(c, 'chat', 900)) return; const s = cleanChat(m.s); if (!s) return this.send(c, { t: 'no', why: 'link' }); this.all({ t: 'chat', id: c.id, s }); return; }
       case 'emo': { const e = num(m.e, 0, 7); if (e === null || !this.cool(c, 'emo', 500)) return; c.dance = e === 1 ? 1 : 0; this.all({ t: 'emo', id: c.id, e: Math.floor(e) }); return; }
       case 'ask': { const o = this.cl.get(m.to); if (!o || !o.ready || o === c || !DUO.has(m.k) || dist(o, c) > 6 || c.boat || o.boat || !this.cool(c, 'ask', 1200)) return; if (c.pair || o.pair) return this.send(c, { t: 'no', why: 'busy' }); c.ask = { to: o.id, k: m.k, at: now }; this.send(o, { t: 'asked', id: c.id, k: m.k, s: o.zach ? 45 : 20 }); this.send(c, { t: 'asking', id: o.id, k: m.k }); return; }
       case 'ans': { const o = this.cl.get(m.id); if (!o || !o.ready || !o.ask || o.ask.to !== c.id || now - o.ask.at > (c.zach ? 47000 : 22000)) return; const k = o.ask.k; o.ask = null; if (!m.ok) return this.send(o, { t: 'no', why: 'declined' }); if (c.pair || o.pair || dist(o, c) > 7) return this.send(c, { t: 'no', why: 'busy' }); this.begin(k, o, c); return; }

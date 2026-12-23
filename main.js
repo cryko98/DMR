@@ -274,3 +274,20 @@
     clearTimeout(toastT); toastT = setTimeout(() => { toast.classList.remove('is-on'); btn.textContent = 'Copy'; }, 1800);
   }));
 })();
+
+/* ---------- tournament banner: follows the clock on the island's server ---------- */
+(async () => {
+  const what = document.getElementById('cupWhat'), time = document.getElementById('cupTime'), go = document.getElementById('cupGo'); if (!what) return;
+  const host = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? `http://${location.hostname}:8787` : 'https://dmr-rooms.dmr-rooms.workers.dev';
+  let openAt = 0, skew = 0, C;
+  try { C = await import('/isle/cup.js'); } catch { return; }
+  const poll = async () => { try { const r = await (await fetch(host + '/island/cup')).json(); if (r.openAt) { openAt = r.openAt; skew = r.now - Date.now(); draw(); } } catch { /* the banner keeps what it says */ } };
+  const two = (n) => String(n).padStart(2, '0'), left = (t) => { const s = Math.max(0, Math.ceil((t - Date.now() - skew) / 1000)), h = Math.floor(s / 3600); return (h ? two(h) + ':' : '') + two(Math.floor(s / 60) % 60) + ':' + two(s % 60); };
+  const put = (e, v) => { if (e.textContent !== v) e.textContent = v; };
+  function draw() {
+    if (!openAt) return; const p = C.phaseAt(openAt, Date.now() + skew), close = openAt + C.JOIN_MS;
+    const [a, b, g] = openAt >= C.TBA ? ['Starting time', 'Coming soon', 'Enter the island'] : p === 'soon' ? ['Entries open in', left(openAt), 'Enter the island'] : p === 'open' ? ['Entries close in', left(close), 'Join now'] : p === 'gap' ? ['Starts in', left(close + C.GAP_MS), 'Watch live'] : p === 'live' ? ['On right now', 'Live', 'Watch live'] : ['The cup is over', 'Final result', 'See the winners'];
+    put(what, a); put(time, b); put(go, g);
+  }
+  poll(); setInterval(draw, 500); setInterval(() => { if (!document.hidden) poll(); }, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+})();
