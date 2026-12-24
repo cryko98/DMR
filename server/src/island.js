@@ -35,8 +35,8 @@ export async function island(req, env, url, cors) {
   if (!cors['Access-Control-Allow-Origin']) return new Response('forbidden', { status: 403 });
   if (p === '/cup' || p.startsWith('/cup/')) return cup(req, env, p, acc, wrap);
   if (p === '/ws') return req.headers.get('Upgrade') === 'websocket' ? world().fetch(req) : new Response('expected a websocket', { status: 426 });
-  if (req.method === 'POST' && /^\/(email|key|nonce|wallet|link|me|out|profile)$/.test(p)) {
-    const body = await req.text(); if (body.length > 3000) return new Response('too big', { status: 413 });
+  if (req.method === 'POST' && /^\/(email|key|nonce|wallet|link|me|out|profile|save|load)$/.test(p)) {
+    const body = await req.text(); if (body.length > (p === '/save' ? 9000 : 3000)) return new Response('too big', { status: 413 });
     const r = await acc().fetch('https://a' + p, { method: 'POST', body, headers: { 'x-ip': req.headers.get('CF-Connecting-IP') || 'local', 'x-host': new URL(req.headers.get('Origin')).host } });
     if (p === '/profile' && r.ok) { const t = await r.text(); await world().fetch('https://w/profile', { method: 'POST', body: t }); return new Response(t, { headers: { 'Content-Type': 'application/json', ...cors } }); }
     return wrap(r);
@@ -50,7 +50,8 @@ export class Accounts {
     this.db.exec(`CREATE TABLE IF NOT EXISTS acc(id TEXT PRIMARY KEY, name TEXT, nkey TEXT UNIQUE, look TEXT, fresh INT, made INT, shells INT DEFAULT 0, fish INT DEFAULT 0, best REAL DEFAULT 0, bestf TEXT DEFAULT '');
       CREATE TABLE IF NOT EXISTS ses(h TEXT PRIMARY KEY, acc TEXT, exp INT);
       CREATE TABLE IF NOT EXISTS nonce(w TEXT PRIMARY KEY, msg TEXT, exp INT);
-      CREATE TABLE IF NOT EXISTS lnk(h TEXT PRIMARY KEY, wallet TEXT);`);
+      CREATE TABLE IF NOT EXISTS lnk(h TEXT PRIMARY KEY, wallet TEXT);
+      CREATE TABLE IF NOT EXISTS sav(acc TEXT PRIMARY KEY, data TEXT, at INT);`);
   }
   one(q, ...a) { return this.db.exec(q, ...a).toArray()[0]; }
   limit(ip, cost, max) { const now = Date.now(), r = this.ips.get(ip); if (this.ips.size > 5000) this.ips.clear(); if (!r || now > r.t) { this.ips.set(ip, { t: now + 600000, n: cost }); return true; } r.n += cost; return r.n <= max; }
@@ -104,6 +105,12 @@ export class Accounts {
     if (path === '/link') { /* connect any wallet to this sign-in, at any time; off = forget it; neither = just ask */
       if (b.off) this.db.exec('DELETE FROM lnk WHERE h=?', await sha(b.token)); else if (b.wallet) { if (me.zach) return err('zach'); const r = await this.proof(b); if (r.err) return err(r.err); this.db.exec('INSERT OR REPLACE INTO lnk(h,wallet) VALUES(?,?)', await sha(b.token), r.wallet); }
       const w = await this.walletOf(b.token, me); return Response.json({ wallet: w && w.slice(0, 4) + '…' + w.slice(-4), own: me.id === 'w:' + w });
+    }
+    /* Rolln Texas: one save per profile, the newest one wins */
+    if (path === '/load') { const r = this.one('SELECT data FROM sav WHERE acc=?', me.id); return Response.json({ data: r ? r.data : null }); }
+    if (path === '/save') {
+      if (!this.limit(ip + '#save', 1, 600)) return err('slow', 429); const d = String(b.data || ''); if (d.length > 6000) return err('too_big'); let o; try { o = JSON.parse(d); } catch (e) { return err('bad_save'); } if (!o || o.v !== 1 || !Number.isFinite(o.at)) return err('bad_save');
+      const at = Math.min(o.at, now + 60000), old = this.one('SELECT at FROM sav WHERE acc=?', me.id); if (old && old.at > at) return Response.json({ ok: 1, old: 1 }); this.db.exec('INSERT OR REPLACE INTO sav(acc,data,at) VALUES(?,?,?)', me.id, d, at); return Response.json({ ok: 1 });
     }
     if (path === '/out') { this.db.exec('DELETE FROM ses WHERE h=?', await sha(b.token)); return Response.json({ ok: 1 }); }
     if (path === '/profile') {

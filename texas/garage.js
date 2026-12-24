@@ -1,0 +1,15 @@
+/* Rolln Texas — the workshop: motors, tyres, colours, horns */
+import { TUNE, LOOKS, me, stats, applyLook } from './chair.js';
+import { S, save, rankOf } from './save.js';
+import { $, el, btn, money, toast, show } from './ui.js';
+import * as snd from './audio.js';
+import { wrench } from './arm.js';
+import { sparks } from './fx.js';
+const fit = () => wrench((v) => { sparks(v.x, v.y, v.z, 9); snd.play('hit', .16, 2.2); });
+let tab = 'Performance', wants = { spend: () => false, close() {} }; const TABS = ['Performance', 'Paint', 'Neon', 'Wheels', 'Extras', 'Horn'], EX = ['horns', 'wing', 'blower', 'bar', 'fender'], KEY = { Paint: 'paint', Neon: 'neon', Wheels: 'wheels', Horn: 'horn' };
+export function openGarage(o) { Object.assign(wants, o); show('garage', true); drawGarage(); }
+export function drawGarage() {
+  const rk = rankOf(S.xp), t = $('gTabs'), o = $('gList'); $('gCash').textContent = money(S.cash); t.textContent = o.textContent = ''; for (const k of TABS) t.append(btn(k === tab ? 'on' : '', k, () => { tab = k; drawGarage(); }));
+  if (tab === 'Performance') for (const k in TUNE) { const T = TUNE[k], lv = S.tune[k] || 0, max = lv >= 4, cost = T.lv[lv + 1], need = T.rank[lv + 1]; const r = el('div', 'gRow'), a = el('div', 'gInfo'); a.append(el('b', '', T.n), el('small', '', T.d)); const bar = el('i', 'pips'); for (let i = 1; i < 5; i++) bar.append(el('u', i <= lv ? 'on' : '')); a.append(bar); const b = btn('act' + (max ? ' alt' : S.cash >= cost && rk >= need ? ' main' : ''), max ? 'Maxed' : rk < need ? 'Rank ' + need : money(cost), () => { if (max || rk < need) return toast(max ? 'Already the best there is' : 'Reach rank ' + need + ' first'); if (!wants.spend(cost)) return; S.tune[k] = lv + 1; stats(); me.hp = me.stats.hp; snd.play('confirm', .7); snd.hiss(.3, .1, 2600); applyLook(); fit(); save(); drawGarage(); }); b.disabled = max; r.append(a, b); o.append(r); }
+  else for (const k of tab === 'Extras' ? EX : [KEY[tab]]) { const L = LOOKS[k], c = el('div', 'gChips'); if (tab === 'Extras') o.append(el('h3', '', L.n)); L.o.forEach((q, i) => { const own = !q[2] || S.bought[k + i], on = (S.look[k] || 0) === i, b = btn('chip' + (on ? ' on' : ''), '', () => { if (!own) { if (!wants.spend(q[2])) return; S.bought[k + i] = 1; snd.play('confirm', .7); if (k !== 'horn') fit(); } S.look[k] = i; applyLook(); if (k === 'horn') snd.horn(i); else snd.play('pick', .6); save(); drawGarage(); }); if (typeof q[1] === 'number' && (k === 'paint' || k === 'neon')) { const s = el('i', 'sw'); s.style.background = q[1] < 0 ? 'conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red)' : q[3] ? `linear-gradient(135deg,#fff,#${q[1].toString(16).padStart(6, '0')} 40%,#554 60%,#fff)` : '#' + q[1].toString(16).padStart(6, '0'); b.append(s); } b.append(el('span', '', q[0]), el('small', '', on ? 'Fitted' : own ? 'Owned' : money(q[2]))); if (k !== 'horn') { b.onpointerenter = (e) => { if (e.pointerType === 'mouse' && !on) applyLook({ ...S.look, [k]: i }); }; b.onpointerleave = (e) => { if (e.pointerType === 'mouse' && !on) applyLook(); }; } c.append(b); }); o.append(c); }
+}

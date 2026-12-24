@@ -9,7 +9,7 @@ import { clone as cloneSkinned } from './vendor/SkeletonUtils.js';
 import { bake } from './bake.js';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-const load = (file) => new Promise((res, rej) => loader.load(new URL(`./assets/${file}`, import.meta.url).href, res, undefined, rej));
+export const load = (file) => new Promise((res, rej) => loader.load(new URL(`./assets/${file}`, import.meta.url).href, res, undefined, rej));
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.1, ...o });
 const glow = (color) => new THREE.MeshBasicMaterial({ color });
 const add = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -111,7 +111,7 @@ function mapBone(n) {
   if (/^spine/.test(base) || base === 'hips' || base === 'neck' || base === 'head') return MAP[base] || null;
   return MAP[base] ? MAP[base] + side : null;
 }
-function retarget(clip, re, name) {
+export function retarget(clip, re, name) {
   const tracks = [];
   for (const t of clip.tracks) {
     const dot = t.name.lastIndexOf('.'), node = t.name.slice(0, dot), prop = t.name.slice(dot + 1), to = mapBone(node);
@@ -121,11 +121,11 @@ function retarget(clip, re, name) {
   }
   return new THREE.AnimationClip(name, clip.duration, tracks);
 }
-const LOWER = /pelvis|thigh|calf|foot|ball|root/, UPPER = /spine|neck|Head|clavicle|upperarm|lowerarm|hand|index|middle|ring|pinky|thumb/;
+export const LOWER = /pelvis|thigh|calf|foot|ball|root/, UPPER = /spine|neck|Head|clavicle|upperarm|lowerarm|hand|index|middle|ring|pinky|thumb/;
 
 const _q = new THREE.Quaternion(), _p = new THREE.Quaternion(), _ax = new THREE.Vector3();
 /* rotate a bone about an axis given in the hero rig's own space */
-function nudge(b, rig, x, y, z, ang) { _ax.set(x, y, z).applyQuaternion(rig.getWorldQuaternion(_p)); _q.setFromAxisAngle(_ax, ang); b.parent.getWorldQuaternion(_p); b.quaternion.premultiply(_p.clone().invert().multiply(_q).multiply(_p)); }
+export function nudge(b, rig, x, y, z, ang) { _ax.set(x, y, z).applyQuaternion(rig.getWorldQuaternion(_p)); _q.setFromAxisAngle(_ax, ang); b.parent.getWorldQuaternion(_p); b.quaternion.premultiply(_p.clone().invert().multiply(_q).multiply(_p)); }
 
 export const GUN = { side: 0.032, pos: [0, 0.088, 0.02], rot: [-Math.PI / 2, 0, Math.PI] };
 export async function loadHero() {

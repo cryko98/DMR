@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Grand Texas Rolln — the $DMR open-world game</title>
+<meta name="description" content="An open Texas city with DeadManRolln in his tuned chair with a robot arm. Jobs, street races, a garage, a bar and a save that follows your profile. Playable with a cursor and clicks alone.">
+<meta name="theme-color" content="#140a1e">
+<link rel="icon" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Knewave&family=Manrope:wght@500;700;800&family=Unbounded:wght@600;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="texas/texas.css">
+<link rel="modulepreload" href="game/vendor/three.module.js">
+<script type="importmap">{ "imports": { "three": "./game/vendor/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="tags"></div>
+<canvas id="aimer"></canvas>
+
+<div id="hud" hidden>
+  <div id="job" hidden><b id="jobN"></b><p id="jobO"></p><span id="jobP"></span><i id="jobT"></i><button type="button" class="act" id="goB"><span></span></button></div>
+  <div id="wallet"><b id="cash">$0</b><div id="stars"><i></i><i></i><i></i><i></i><i></i></div><div id="rank"><span id="rankN">Rank 1</span><u><em id="rankB"></em></u></div><small id="clock"></small></div>
+  <div id="gains"></div>
+  <button type="button" id="miniB" aria-label="Open the map"><canvas id="mini" width="360" height="360"></canvas><small id="area"></small></button>
+  <div id="linkHud"><div class="lh"><b>NEURALINK</b><span id="lkI">REST</span></div><canvas id="lkC" width="420" height="132"></canvas><div id="caps"></div><div class="ls"><button type="button" id="sDn" aria-label="Less sensitive">−</button><span>Sensitivity <b id="sVal">1.0</b></span><button type="button" id="sUp" aria-label="More sensitive">+</button></div><button type="button" class="act" id="tuneO">Quick settings</button></div>
+  <div id="tune" hidden><header><b>Quick settings</b><button type="button" class="act" id="tuneX">Close</button></header><div id="tuneB"></div></div>
+  <div id="dash"><div id="spd"><b id="spdV">0</b><small>mph</small></div><div class="bars"><label>Boost<u><em id="bB"></em></u></label><label>Chair<u><em id="bH"></em></u></label><label>Pulse<u><em id="bP"></em></u></label></div></div>
+  <div id="acts"><button type="button" data-a="boost">Boost</button><button type="button" data-a="hop">Hop</button><button type="button" data-a="pulse">Pulse</button><button type="button" data-a="horn">Horn</button><button type="button" data-a="radio">Radio</button><button type="button" data-a="map">Map</button><button type="button" data-a="wheel">Wheel</button><button type="button" data-a="info">Info</button><button type="button" data-a="pause">Menu</button></div>
+  <div id="prompt"></div>
+</div>
+<div id="aimL" hidden></div>
+<div id="wheel" hidden></div>
+<div id="talk" hidden><div class="tkB"><header><b id="tkN"></b><span id="tkT"></span><em id="tkM"></em><button type="button" class="act alt" id="tkX">Leave</button></header><small id="tkZ" hidden></small><p id="tkL"></p><div id="tkO"></div></div></div>
+<div id="fun" hidden><b id="fnT"></b><span id="fnH"></span><canvas id="fnC" width="640" height="300"></canvas><button type="button" class="act alt fnB" id="fnX">Stop</button></div>
+<div id="hunt" hidden><div id="hS"></div><div id="hX"><i></i><i></i><i></i><i></i><b></b></div><div id="hP"><b id="hT"></b><u><em id="hR"></em></u><div id="hB"></div></div></div>
+<div id="flash"></div>
+<div id="stick" hidden><i></i></div>
+<div id="sub" hidden><b id="subW"></b> <span id="subT"></span></div>
+<div id="barRow" hidden></div>
+<div id="banner" class="banner" hidden><b></b><span></span></div>
+<div id="toast" role="status"></div>
+<div id="turn" hidden><i></i><b>Turn your phone sideways</b><span>Texas is wide. The game waits for you.</span></div>
+<div id="fade"></div>
+
+<section id="menu" class="scr">
+  <a class="back" href="/play">All games</a>
+  <div class="mIn">
+    <h1><span id="t1">GRAND TEXAS</span><em id="t2">ROLLN</em></h1>
+    <p>One city, one wheelchair with a robot arm, and a whole lot of trouble.</p>
+    <div class="mBtns"><button type="button" class="act main bigb" id="play" disabled>Loading</button><button type="button" class="act bigb" id="mSet">Controls</button><button type="button" class="act bigb" id="mInfo">How to play</button></div>
+    <div id="who"><span id="whoT">Saving in this browser</span><button type="button" class="lnk" id="whoB">Sign in to save on your profile</button></div>
+    <form id="login" hidden><p>Same profile as Rolln Island. Your email and wallet are never shown to anyone.</p><div><input id="mail" type="email" autocomplete="email" placeholder="Your email" required><button class="act main">Continue</button></div><button type="button" class="act" id="wal">Use a Solana wallet</button><div id="wals"></div><small id="lErr" role="alert"></small></form>
+    <small class="fine">Game money has no real value. Everybody in Rolln Texas always gets back up.</small>
+  </div>
+</section>
+
+<section id="pause" class="scr dim" hidden>
+  <div class="panel">
+    <header><h2>Paused</h2><button type="button" class="act main" id="resume">Keep rolling</button></header>
+    <div class="cols"><div><h3>Controls</h3><div class="seg" id="modeSeg"></div><div id="sliders"></div><div id="checks"></div></div><div><h3>How to play</h3><div id="how"></div><h3>Sound and picture</h3><div id="sliders2"></div><div class="seg" id="gfxSeg"></div></div></div>
+    <footer><button type="button" class="act alt" id="pQuit" hidden>Give up this job</button><button type="button" class="act alt" id="pSave">Save now</button><button type="button" class="act alt" id="pMenu">Back to the title</button><span id="saveT"></span></footer>
+  </div>
+</section>
+
+<section id="info" class="scr dim" hidden><div class="panel"><header><h2>Info</h2><button type="button" class="act main" id="infoX">Keep rolling</button></header><div class="seg" id="infoT"></div><div id="infoB"></div></div></section>
+<section id="fing" class="scr dim" hidden><div class="panel"><header><h2>My five fingers</h2><button type="button" class="act main" id="fingX">Done</button></header><p>The Link gives you a cursor and one click for every finger. Set each finger to anything you like. Click one now and its card lights up.</p><div id="fingB"></div></div></section>
+<section id="cal" class="scr" hidden><p id="calT"></p><i id="dot"></i><div id="calR" hidden><p id="calS"></p><button type="button" class="act main bigb" id="calK">Keep it</button><button type="button" class="act bigb" id="calU">Put the old ones back</button></div><button type="button" class="act alt" id="calX">Cancel</button></section>
+
+<section id="map" class="scr dim" hidden>
+  <div class="panel mapP"><header><h2>Map</h2><div id="mapF"><button type="button" data-f="jobs">Jobs</button><button type="button" data-f="places">Places</button><button type="button" data-f="fun">Things to do</button></div><button type="button" class="act alt" id="mClose">Close</button></header><div class="mapB"><div class="mapV"><canvas id="mapC"></canvas><div id="mapZ"><button type="button" id="mIn" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.7 4h2.6v6.7H20v2.6h-6.7V20h-2.6v-6.7H4v-2.6h6.7z"/></svg></button><button type="button" id="mOut" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.7h16v2.6H4z"/></svg></button><button type="button" id="mMe" aria-label="Show where I am"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7.5 19L12 17l-7.5 4z"/></svg></button></div><div id="mapGo" hidden><i id="gI"></i><b id="gN"></b><em id="gD"></em><small id="gS"></small><div><button type="button" class="act main" id="mGo">Drive me there</button><button type="button" class="act alt" id="mWay">Set as waypoint</button></div></div></div><div id="mapL"></div></div></div>
+</section>
+
+<section id="garage" hidden><header><h2>Boost Garage</h2><b id="gCash"></b></header><div id="gTabs"></div><div id="gList"></div><button type="button" class="act main" id="gDone">Roll out</button></section>
+<script type="module" src="texas/main.js"></script>
+</body>
+</html>
