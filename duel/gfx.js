@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { loadMats, MU } from './mats.js';
 import { initSky, SUN, SUN_COLOR } from './sky.js';
 
-const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+const touch = typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
 /* [quality, share of full resolution]: the automatic setting walks along this */
 const LADDER = [[0, .6], [0, .8], [0, 1], [1, .8], [1, 1], [2, .82], [2, 1], [3, 1]];
 const PIXELS = [.75e6, 1.0e6, 1.6e6, 3.2e6], SHADOW = [[1536, 640], [2560, 1024], [3584, 1408], [4096, 1728]], SAMPLES = [0, 0, 0, 4];      // multisampling is far too slow on built-in graphics: there tier 3 keeps the FXAA of tier 2

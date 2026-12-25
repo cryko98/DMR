@@ -7,7 +7,11 @@
 const TAU = Math.PI * 2, BASE_FOV = 62, KEY = 'duel.ctl';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, k) => a + (b - a) * k;
 const smooth01 = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
-export const isTouch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
+/* Many phones (Samsung for one) claim to have a fine pointer too, so that answer is not trusted. The first real touch or mouse move settles it: see feel() */
+export const isPhone = typeof navigator !== 'undefined' && (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || (/Macintosh/.test(navigator.userAgent || '') && navigator.maxTouchPoints > 1));
+export let isTouch = isPhone || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+const mark = () => { if (typeof document === 'undefined') return; const c = document.documentElement.classList; c.toggle('touch', isTouch); c.toggle('phone', isTouch && Math.min(screen.width, screen.height) < 600); }; mark();
+function feel(e) { const t = e.pointerType === 'touch'; if (t === isTouch || (!t && (e.pointerType !== 'mouse' || performance.now() - lastTouch < 1500 || (e.type === 'pointermove' && !e.movementX && !e.movementY)))) return; isTouch = t; mark(); setMode(t ? 'touch' : input.kind, input.kind); hooks.onTouch(t); }
 
 /* ------------------------------------------------------------------ settings */
 export const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'];
@@ -57,7 +61,7 @@ export const wheel = { on: false, page: 0, i: -1, dx: 0, dy: 0, cx: 0, cy: 0, k:
 export const spin = { on: false, id: '', yaw: 0, time: 1, t: 0, done: 0, dir: 1 };
 export const learn = { on: null }; /* function(code): the next click or key goes there */
 export const stick = { x: 0, y: 0, id: null, ox: 0, oy: 0 };
-const hooks = { onPause() {}, onFinger() {}, onWheel() {}, onSettings() {}, onScore() {}, onSound() {}, onLock() {}, onMode() {}, onAny() {} };
+const hooks = { onPause() {}, onFinger() {}, onWheel() {}, onSettings() {}, onScore() {}, onSound() {}, onLock() {}, onMode() {}, onAny() {}, onTouch() {} };
 const view = { fov: BASE_FOV, aspect: 16 / 9, ammo: -1, speed: 0 };
 let probe = null, nav = null, canvas = null, moved = [0, 0], shift = null, latchDrift = 0, latchTurn = 0, strafeT = 0, strafeD = 1, lastSide = 1, tapGo = null, pend = null, lastTouch = -1e9, wantLock = false, lockFails = 0, online = false, watching = false, reloadAsk = 0, jetIn = 0;
 const held = new Set(), order = [], edge = new Set();
@@ -300,6 +304,7 @@ export function initInput(cv, h = {}) {
 /* ---- touch: left thumb moves, right thumb looks, buttons carry data-act. A thumb on FIRE can still turn the view */
 const fingers = new Map();
 function bindTouch() {
+  addEventListener('pointerdown', feel, true); addEventListener('pointermove', feel, true);
   addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'touch') return; lastTouch = performance.now(); if (input.mode !== 'touch' || !input.playing) return; const b = e.target.closest?.('[data-act]'); if (!b && e.target.closest?.(UI)) return; e.preventDefault();
     const a = b?.dataset.act; if (b) { b.classList.add('down'); touchAct(a, true); } else if (wheel.on) return closeWheel(); else if (e.clientX < innerWidth * .42 && stick.id === null) { stick.id = e.pointerId; stick.ox = e.clientX; stick.oy = e.clientY; stick.x = stick.y = 0; return; }

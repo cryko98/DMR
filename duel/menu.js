@@ -7,7 +7,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const h = (t, a, ...c) => { const [tag, ...k] = t.split('.'), e = document.createElement(tag || 'div'); if (k.length) e.className = k.join(' '); if (tag === 'button') e.type = 'button'; for (const q in a || {}) { const v = a[q]; if (v === undefined || v === null || v === false) continue; if (q === 'on') e.addEventListener('click', v); else if (q === 'text') e.textContent = v; else e.setAttribute(q, v === true ? '' : v); } e.append(...c.flat(4).filter((x) => x !== null && x !== undefined && x !== false)); return e; };
 export const MODES = { duel: { n: 'Duel', s: 'First to 10 tag-outs, 8 minutes' }, trick: { n: 'Trickshot', s: 'Best trick score in 5 minutes' } };
 export const LEVELS = { rookie: { n: 'Rookie', s: 'Slow to aim, stands still a lot' }, pro: { n: 'Pro', s: 'Keeps moving, punishes mistakes' }, legend: { n: 'Legend', s: 'Quick scopes and trickshots' }, range: { n: 'Free range', s: 'No opponent. Drones to shoot, no clock' } };
-export const SIDES = { link: { n: 'MIND', s: 'Neuralink. A cursor and five clicks', c: 'mind' }, hands: { n: 'HANDS', s: isTouch ? 'Touch controls' : 'Mouse and keyboard', c: 'hands' } };
+export const SIDES = { link: { n: 'MIND', s: 'Neuralink. A cursor and five clicks', c: 'mind' }, hands: { n: 'HANDS', get s() { return isTouch ? 'Touch controls' : 'Mouse and keyboard'; }, c: 'hands' } };
 const CODE_SET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', CODE_LEN = 4, URL_ = 'https://deadmanrolln.fun/duel';
 
 export function makeMenu(root, cb = {}) {
@@ -120,7 +120,7 @@ export function makeMenu(root, cb = {}) {
 
   addEventListener('keydown', (e) => { if (e.code !== 'Escape' || root.hidden || input.playing) return; if (learn.on) { learn.on = null; wiz = -1; bind = ''; again(); } else if (name === 'pause' || name === 'click') call('resume'); else if (stack.length) back(); });
   const api = {
-    state: st, get screen() { return root.hidden ? null : name; }, show, open, back, toast, copy, shareText,
+    state: st, get screen() { return root.hidden ? null : name; }, show, open, back, toast, copy, shareText, refresh() { if (!root.hidden && ['title', 'practice', 'how', 'controls', 'pause'].includes(name)) again(); },
     hide() { clean?.(); clean = null; learn.on = null; root.hidden = true; scr.textContent = ''; },
     /* {code, link?, pub, host, mode, count, me:{name,kind,ready,ping,assist}, foe:{...}|null}; redraws only when something changed */
     lobby(s) { const k = JSON.stringify(s); if (lob && k === JSON.stringify(lob) && name === 'lobby') return; lob = JSON.parse(k); if (name === 'lobby') again(); else if (!stack.some(([n]) => n === 'lobby')) show('lobby'); },

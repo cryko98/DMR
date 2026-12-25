@@ -270,7 +270,8 @@ Object.assign(menuCb, {
 let lastPractice = { mode: 'duel', level: 'pro', side: 'hands' };
 I.initInput(canvas, {
   onWheel: () => hud.wheel(), onPause: () => { if (!g || replay || g.shown || !input.playing) return; I.setPlaying(false); menu.show('pause', { online: g.online }); }, onScore: (on) => { boardOn = on; if (!on) hud.board(null); }, onSound: (n) => A.ui({ tick: 'hover', open: 'equip', pick: 'confirm' }[n] || 'click'), onSettings: () => { if (entered) applySettings(); },
-  onLock: (on) => { if (!g || replay || g.shown) return; if (on) { if (menu.screen === 'click') menu.hide(); } else if (input.playing && !menu.screen) menu.show('click'); }, onAny: () => { if (g?.watch) watchI++; },
+  onTouch: () => { menuCb.side(menu.state.side); /* the tap that told us still has to reach its button, so the menu is redrawn a moment later */ setTimeout(() => menu.refresh(), 450); },
+  onLock: (on) => { if (!g || replay || g.shown || (!on && input.mode === 'touch')) return; if (on) { if (menu.screen === 'click') menu.hide(); } else if (input.playing && !menu.screen) menu.show('click'); }, onAny: () => { if (g?.watch) watchI++; },
 });
 const ensure = () => { if (!g || !g.online || g.over || g.shown) begin(new OnlineGame(net, onEvent)); };
 net.on('spawn', ensure); net.on('count', ensure); net.on('room', () => { if (!g && menu.screen && net.phase === 'lobby') lobby(); if (g?.shown && g.online) menu.endUpdate({ foeLeft: net.players.length < 2 }); }); net.on('ping', () => { if (!g && menu.screen === 'lobby') lobby(); });
