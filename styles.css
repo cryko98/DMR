@@ -541,25 +541,22 @@ h2, h3, p, .big, .statement__text { overflow-wrap: break-word; }
 .film__frame { margin: 0; border: 1px solid rgba(255,255,255,.12); border-radius: 14px; overflow: hidden; background: #000; box-shadow: 0 30px 80px rgba(0,0,0,.5); }
 .film__frame video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
 
-/* tournament banner on top of the hero */
-.cupbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 20px; padding: 14px 16px 14px 22px; border-radius: 20px; background: #ffd23a; color: #1a0f2e; line-height: 1.35; }
-.cupbar svg { width: 38px; height: 38px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.cupbar__txt { flex: 1; min-width: 0; }
-.cupbar__txt b { display: block; font: 400 28px/1.1 var(--brush); }
-.cupbar__txt span { font-size: 15px; font-weight: 600; }
-.cupbar__time { flex: none; text-align: right; }
-.cupbar__time span { display: block; font-size: 14px; font-weight: 600; }
-.cupbar__time strong { display: block; color: inherit; font-size: 28px; line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cupbar__go { flex: none; background: #1a0f2e; color: #fff; font-weight: 700; font-size: 16px; padding: 15px 22px; border-radius: 13px; transition: background .2s; }
-.cupbar__go:hover { background: #3d1f6e; }
-.cupbar__go:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+/* Grand Texas Rolln on top of the hero */
+.txbar { grid-column: 1 / -1; order: -2; display: flex; align-items: center; gap: 26px; min-height: 148px; padding: 18px 24px 18px 28px; border-radius: 20px; overflow: hidden; color: #fff; line-height: 1.35; background: linear-gradient(90deg, #2b1840 30%, rgba(43,24,64,.55) 48%, transparent 64%), #2b1840 url(assets/texas-strip.webp) 100% 21% / auto 285px no-repeat; }
+@media (max-width: 1100px) { .txbar { background-position: 0 0, right -140px top 21%; } }
+.txbar__logo { flex: none; line-height: 1; }
+.txbar__logo span { display: block; font: 900 22px/1 var(--display); white-space: nowrap; }
+.txbar__logo b { display: block; margin-top: 4px; font: 400 66px/.86 var(--brush); color: #ffd23a; text-shadow: 0 3px 0 #ff2f8e; }
+.txbar__txt { flex: 0 1 300px; font-size: 17px; font-weight: 700; text-shadow: 0 1px 10px rgba(10,5,20,.8); }
+.txbar__go { flex: none; margin-left: auto; background: #ffd23a; color: #1a0f2e; font-weight: 700; font-size: 18px; padding: 17px 30px; border-radius: 13px; transition: background .2s; }
+.txbar__go:hover { background: #fff; }
+.txbar__go:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 @media (max-width: 900px) {
-  .cupbar { order: -2; flex-wrap: wrap; gap: 10px 14px; padding: 14px 16px 16px; }
-  .cupbar svg { width: 32px; height: 32px; }
-  .cupbar__txt { flex: 1 1 calc(100% - 50px); }
-  .cupbar__time { flex: 1; text-align: left; }
-  .cupbar__time strong { font-size: 22px; }
+  .txbar { flex-wrap: wrap; gap: 10px 16px; padding: 16px; background: linear-gradient(0deg, rgba(20,10,30,.88) 24%, transparent 72%), #2b1840 url(assets/texas-strip.webp) 45% 22% / auto 128% no-repeat; }
+  .txbar__logo { flex: 1 1 100%; }
+  .txbar__logo span { font-size: 16px; }
+  .txbar__logo b { font-size: 50px; }
+  .txbar__txt { flex: 1 1 150px; margin-top: 26px; font-size: 15px; }
+  .txbar__go { align-self: flex-end; padding: 14px 20px; font-size: 16px; }
 }
 @media (min-width: 901px) { .hero { padding-top: 158px; } }
-@media (max-width: 900px) { .cupbar__go { padding: 14px 16px; font-size: 15px; } }
-@media (max-width: 400px) { .cupbar__time strong { font-size: 20px; } }
