@@ -9,9 +9,9 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), smooth = (a, b, v) => { 
 let ctx = null, bank = null, ready = false, starting = null, preload = null, node = null, occlude = null, space = 0, musicNow = null, ambOn = false, seq = 0;
 const bufs = {}, shift = {}, voices = [], loops = new Set(), amb = [], last = {}, ear = { x: 0, y: 1.6, z: 0, h: 0 };
 const vol = { master: 0.8, effects: 1, music: 0.5, world: 0.8, ui: 0.8 }; let muted = false;
-try { Object.assign(vol, JSON.parse(localStorage.getItem('duel.vol') || '{}')); muted = localStorage.getItem('duel.mute') === '1'; } catch {}
+try { Object.assign(vol, JSON.parse(localStorage.getItem('duel.vol') || '{}')); localStorage.removeItem('duel.mute'); /* a mute never outlives the page */ } catch {}
 for (const k of Object.keys(vol)) if (!(vol[k] >= 0 && vol[k] <= 1)) vol[k] = k === 'music' ? 0.5 : 0.8;
-const save = () => { try { localStorage.setItem('duel.vol', JSON.stringify(vol)); localStorage.setItem('duel.mute', muted ? '1' : '0'); } catch {} };
+const save = () => { try { localStorage.setItem('duel.vol', JSON.stringify(vol)); } catch {} };
 
 // how a sound spreads: ref = distance of full level, roll = how fast it fades, max = not played beyond, pri = kept when voices run out
 const KIND = [
