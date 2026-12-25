@@ -45,3 +45,12 @@ class_name = "Heat"
 [[migrations]]
 tag = "v3"
 new_sqlite_classes = ["Cup", "Heat"]
+
+# Mind vs Hands: one object per duel room (and one that keeps the list of rooms)
+[[durable_objects.bindings]]
+name = "DUEL"
+class_name = "Duel"
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["Duel"]

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Mind vs Hands: the $DMR sniper duel</title>
+<meta name="description" content="A 1v1 sniper and trickshot game on the deck of a carrier. One side plays with a Neuralink, a cursor and five clicks. The other with mouse and keyboard. Free in the browser.">
+<meta name="theme-color" content="#0b1014">
+<link rel="canonical" href="https://deadmanrolln.fun/duel">
+<link rel="icon" href="assets/favicon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="DeadManRolln">
+<meta property="og:title" content="Mind vs Hands">
+<meta property="og:description" content="1v1 sniper duels and trickshots. Neuralink against mouse and keyboard.">
+<meta property="og:url" content="https://deadmanrolln.fun/duel">
+<meta property="og:image" content="https://deadmanrolln.fun/assets/duel-og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Mind vs Hands">
+<meta name="twitter:description" content="1v1 sniper duels and trickshots. Neuralink against mouse and keyboard.">
+<meta name="twitter:image" content="https://deadmanrolln.fun/assets/duel-og.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Unbounded:wght@700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="duel/duel.css">
+<link rel="modulepreload" href="game/vendor/three.module.js">
+<script type="importmap">{ "imports": { "three": "./game/vendor/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="game" aria-label="Game picture"></canvas>
+<div id="hud" hidden></div>
+<main id="menu"><div class="scr s-loading"><div class="load"><div class="lt">MIND <em>VS</em> HANDS</div><div class="lb"><i style="transform:scaleX(.04)"></i></div><p>Loading</p></div></div></main>
+<div id="turn" role="alert"><i></i><b>Turn your phone sideways</b><span>The deck is long. The game needs the wide side.</span></div>
+<noscript><div id="nojs">Mind vs Hands needs JavaScript.</div></noscript>
+<script type="module" src="duel/main.js"></script>
+</body>
+</html>
