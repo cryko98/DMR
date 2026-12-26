@@ -5,10 +5,10 @@ import { cars, people, herd, lightFor } from './life.js';
 import { dogs } from './street.js';
 import { world } from './city.js';
 
-export const pilot = { hurry: () => false, path: null, i: 0, log: null };
+export const pilot = { hurry: () => false, fast: () => false, tail: () => null, path: null, i: 0, log: null };
 const idAt = (x, z) => { const i = X.indexOf(x), j = Z.indexOf(z); return i < 0 || j < 0 ? -1 : node(i, j); };
-let to = null, r0 = 3.4, stops = [], think = 0, plan = [0, 0], stuck = 0, back = 0, backS = 0, queue = 0, tries = 0;
-export function startPilot(x, z, r) { to = [x, z]; r0 = r; stuck = back = queue = tries = 0; think = 0; trace(); }
+let to = null, r0 = 3.4, stops = [], think = 0, plan = [0, 0], sm = 0, tailT = 0, stuck = 0, back = 0, backS = 0, queue = 0, tries = 0, hitNow = false;
+export function startPilot(x, z, r) { to = [x, z]; r0 = r; stuck = back = queue = tries = 0; think = tailT = 0; sm = me.steer; trace(); }
 /* the road ahead as a string of points two metres apart, in the right-hand lane */
 /* in the forest there are no lanes: follow the trail, then go between the trees */
 function woods() {
@@ -37,12 +37,12 @@ function trace() {
 const wide = (dt) => { const P = pilot.path; let b = pilot.i, bd = 1e9; for (let i = Math.max(0, pilot.i - 2), n = Math.min(P.length, pilot.i + 16); i < n; i++) { const d = Math.hypot(P[i][0] - me.x, P[i][1] - me.z); if (d < bd) { bd = d; b = i; } } pilot.i = b; return bd; };
 const STEER = [-1, -.7, -.45, -.25, -.1, 0, .1, .25, .45, .7, 1], T = [.12, .28, .46, .66, .88, 1.12, 1.4, 1.7, 2.05];
 export function pilotDrive(dt) {
-  const D = Math.hypot(to[0] - me.x, to[1] - me.z); if (D < r0) return null; const v = me.v, off = wide(dt), P = pilot.path; if (off > 16) { trace(); }
-  if (back > 0) { back -= dt; return [backS, v > .5 ? -1 : -.75]; }
-  if ((think -= dt) > 0) return drive(plan); think = .07;
+  const F = pilot.tail(); if (F) { /* follow something that moves: look again where it is, and never arrive */ const o = F.o; if (F.t0 === undefined || (F.t0 += dt) > .4) { const n = F.t0 || .4; F.v += (clamp(Math.hypot(o.x - F.x, o.z - F.z) / n, 0, 40) - F.v) * .6; F.x = o.x; F.z = o.z; F.t0 = 0; } if ((tailT -= dt) < 0 && Math.hypot(to[0] - o.x, to[1] - o.z) > 5) { tailT = .7; to = [o.x, o.z]; trace(); } } const D = Math.hypot(to[0] - me.x, to[1] - me.z); if (!F && D < r0) return null; if (F && D < F.gap * .66) return drive([sm, 0], dt); const v = me.v, off = wide(dt), P = pilot.path; if (off > 16) { trace(); }
+  if (back > 0) { back -= dt; sm = backS; return [backS, v > .5 ? -1 : -.75]; }
+  if ((think -= dt) > 0) return drive(plan, dt); think = .07;
   /* how fast: slower for corners, for the end, for the car in front and for a red light */
-  const S = me.stats; let want = Math.min(16, S.top); const left = (P.length - 1 - pilot.i) * 2; want = Math.min(want, 1.6 + Math.sqrt(Math.max(0, left - r0) * 5)); for (let k = 0; k < 14; k++) { const i = pilot.i + k, a = P[i], b = P[i + 3], c = P[i + 6]; if (!c) break; const t = Math.abs(wrap(Math.atan2(c[0] - b[0], c[1] - b[1]) - Math.atan2(b[0] - a[0], b[1] - a[1]))); if (t > .25) want = Math.min(want, Math.sqrt(((8.6 - clamp(t, 0, 1.3) * 2.2) ** 2) + k * 2 * 9)); }
-  const sh = Math.sin(me.h), ch = Math.cos(me.h); if (!pilot.hurry()) for (const s of stops) { const d = (s.x - me.x) * s.dx + (s.z - me.z) * s.dz, side = Math.abs((s.x - me.x) * s.dz - (s.z - me.z) * s.dx); if (d < -.5 || d > 34 || side > 6 || sh * s.dx + ch * s.dz < .5) continue; const l = lightFor(s.id, s.vert); if (l === 'r' || (l === 'y' && d > v * v / 14)) want = Math.min(want, d < .8 ? 0 : Math.sqrt(d * 9)); }
+  const S = me.stats; const fast = pilot.fast(), hurry = pilot.hurry() || !!F; let want = fast ? S.top * S.nitro * .92 : hurry || F ? S.top : Math.min(16.5, S.top); const left = (P.length - 1 - pilot.i) * 2; want = Math.min(want, F ? F.v + Math.max(-F.v, (left - F.gap) * .55) : 1.6 + Math.sqrt(Math.max(0, left - r0) * 5)); for (let k = 0; k < 14; k++) { const i = pilot.i + k, a = P[i], b = P[i + 3], c = P[i + 6]; if (!c) break; const t = Math.abs(wrap(Math.atan2(c[0] - b[0], c[1] - b[1]) - Math.atan2(b[0] - a[0], b[1] - a[1]))); if (t > .25) want = Math.min(want, Math.sqrt(((8.6 - clamp(t, 0, 1.3) * 2.2) ** 2) + k * 2 * 9)); }
+  const sh = Math.sin(me.h), ch = Math.cos(me.h); if (!hurry && !fast) for (const s of stops) { const d = (s.x - me.x) * s.dx + (s.z - me.z) * s.dz, side = Math.abs((s.x - me.x) * s.dz - (s.z - me.z) * s.dx); if (d < -.5 || d > 34 || side > 6 || sh * s.dx + ch * s.dz < .5) continue; const l = lightFor(s.id, s.vert); if (l === 'r' || (l === 'y' && d > v * v / 14)) want = Math.min(want, d < .8 ? 0 : Math.sqrt(d * 9)); }
   const waiting = want < .5; let q = false; for (const c of cars) { if (c.mode !== 'lane' && c.mode !== 'cop') continue; const dx = c.x - me.x, dz = c.z - me.z, f = dx * sh + dz * ch, s = Math.abs(dx * ch - dz * sh); if (f < 0 || f > 26 || s > 1.7 || Math.cos(c.h - me.h) < .6 || c.stall > 0) continue; q = true; if (queue < 5) want = Math.min(want, Math.max(0, c.v + (f - c.hl - 3.2) * .9)); } queue = q && v < 1 ? queue + .07 : q ? queue : Math.max(0, queue - .05);
   /* everything near enough to matter */
   const ob = [], R = 9 + v * 2.2; const add = (x, z, r, vx = 0, vz = 0, w = 1) => { if (Math.abs(x - me.x) < R && Math.abs(z - me.z) < R) ob.push([x, z, r, vx, vz, w]); };
@@ -55,8 +55,9 @@ export function pilotDrive(dt) {
       for (const o of ob) { const l = Math.hypot(o[0] + o[3] * t - x, o[1] + o[4] * t - z) - o[2] - .72; if (l < .14) hit = Math.max(hit, (2.5 - t) * 60 * o[5]); else if (l < .7) cost += (.7 - l) * 5 * o[5] * (w > 1 ? 1 : .1); } for (const b of bx) { const l = Math.hypot(x - clamp(x, b.x0, b.x1), z - clamp(z, b.z0, b.z1)) - .72; if (l < .1) hit = Math.max(hit, (2.5 - t) * 60); else if (l < .5) cost += (.5 - l) * 5; }
       if (hit) { if (w < .7) hit *= .05; break; } if (t === .66 || t === 1.4) { let e2 = 1e9; for (let i = pilot.i, n = Math.min(P.length, i + 22); i < n; i++) e2 = Math.min(e2, Math.hypot(P[i][0] - x, P[i][1] - z)); cost += Math.min(e2, 9) * (t < 1 ? 1.2 : 1.9); } }
     cost += hit; if (cost < best) { best = cost; pick = [s, m]; hitT = hit; } }
-  plan = pick; pilot.log = [want, pick[1], pick[0], hitT];
+  plan = pick; hitNow = hitT > 0 || Math.abs(pick[0] - sw) > .3; pilot.log = [want, pick[1], pick[0], hitT];
   /* no way forward: back out and try again */ if (Math.abs(v) < .7 && !waiting && !(q && queue < 5)) { if ((stuck += .07) > 1.7) { stuck = 0; tries++; back = .9 + (tries % 3) * .5; backS = -Math.sign(sw || (tries % 2 ? 1 : -1)) * (tries % 2 ? 1 : .6); if (tries % 3 === 0) trace(); } } else if (Math.abs(v) > 3) { stuck = 0; if (v > 8) tries = 0; }
-  return drive(plan);
+  return drive(plan, dt);
 }
-const drive = ([s, w]) => [s, w < .3 && Math.abs(me.v) < .4 ? 0 : clamp((w - me.v) * .6, -1, 1)];
+/* the choice jumps between a few angles, the wheel does not: it turns smoothly from one to the next */
+const drive = ([s, w], dt) => { sm += (s - sm) * Math.min(1, dt * (hitNow ? 16 : 7)); return [sm, w < .3 && Math.abs(me.v) < .4 ? 0 : clamp((w - me.v) * .6, -1, 1)]; };

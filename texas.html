@@ -20,20 +20,25 @@
 <canvas id="aimer"></canvas>
 
 <div id="hud" hidden>
-  <div id="job" hidden><b id="jobN"></b><p id="jobO"></p><span id="jobP"></span><i id="jobT"></i><button type="button" class="act" id="goB"><span></span></button></div>
-  <div id="wallet"><b id="cash">$0</b><div id="stars"><i></i><i></i><i></i><i></i><i></i></div><div id="rank"><span id="rankN">Rank 1</span><u><em id="rankB"></em></u></div><small id="clock"></small></div>
+  <div id="job" hidden><i id="jobI">!</i><b id="jobN"></b><p id="jobO"></p><span id="jobP"></span><strong id="jobT"></strong><em id="jobA" hidden>Link assist</em></div>
+  <div id="wallet"><b id="cash">$0</b><div id="stars"><i></i><i></i><i></i><i></i><i></i></div><div id="rank"><span id="rankN">Rank 1</span><u><em id="rankB"></em></u><small id="clock"></small></div></div>
+  <nav id="quiet"><button type="button" data-a="horn" aria-label="Horn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l6 4V5L8 9zM16.5 8.500a5 5 0 0 1 0 7M18.800 6a8.500 8.500 0 0 1 0 12"/></svg><small>Horn</small></button><button type="button" data-a="radio" aria-label="Radio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16v11H4zM7 9l10-5M8 14.500h5M16.500 12.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg><small>Radio</small></button><button type="button" data-a="map" aria-label="Map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg><small>Map</small></button><button type="button" data-a="info" aria-label="Info"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.200v.6"/></svg><small>Info</small></button><button type="button" data-a="pause" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><small>Menu</small></button></nav>
   <div id="gains"></div>
   <button type="button" id="miniB" aria-label="Open the map"><canvas id="mini" width="360" height="360"></canvas><small id="area"></small></button>
-  <div id="linkHud"><div class="lh"><b>NEURALINK</b><span id="lkI">REST</span></div><canvas id="lkC" width="420" height="132"></canvas><div id="caps"></div><div class="ls"><button type="button" id="sDn" aria-label="Less sensitive">−</button><span>Sensitivity <b id="sVal">1.0</b></span><button type="button" id="sUp" aria-label="More sensitive">+</button></div><button type="button" class="act" id="tuneO">Quick settings</button></div>
-  <div id="tune" hidden><header><b>Quick settings</b><button type="button" class="act" id="tuneX">Close</button></header><div id="tuneB"></div></div>
-  <div id="dash"><div id="spd"><b id="spdV">0</b><small>mph</small></div><div class="bars"><label>Boost<u><em id="bB"></em></u></label><label>Chair<u><em id="bH"></em></u></label><label>Pulse<u><em id="bP"></em></u></label></div></div>
-  <div id="acts"><button type="button" data-a="boost">Boost</button><button type="button" data-a="hop">Hop</button><button type="button" data-a="pulse">Pulse</button><button type="button" data-a="horn">Horn</button><button type="button" data-a="radio">Radio</button><button type="button" data-a="map">Map</button><button type="button" data-a="wheel">Wheel</button><button type="button" data-a="info">Info</button><button type="button" data-a="pause">Menu</button></div>
+  <div id="linkHud"><div class="lh"><b>NEURALINK</b><span id="lkI">REST</span></div><canvas id="lkC" width="380" height="104"></canvas></div>
+  <div id="tune" class="uiZ" hidden><header><b>Quick settings</b><button type="button" class="act main" id="tuneX">Done</button></header><div id="tuneB"></div></div>
+  <div id="dash"><div id="spd"><b id="spdV">0</b><small>mph</small></div><label>Chair<u><em id="bH"></em></u></label></div>
   <div id="prompt"></div>
+  <div id="row"></div>
+  <div id="acts"><button type="button" data-a="boost">Boost<u><em id="tB"></em></u></button><button type="button" data-a="hop">Hop</button><button type="button" data-a="pulse">Pulse<u><em id="tP"></em></u></button><button type="button" data-a="wheel">More</button><button type="button" data-a="next" id="goB"><span>Drive me there</span></button></div>
 </div>
+<div id="bars"><i></i><i></i></div>
+<div id="ride" hidden>The chair drives. Move the cursor or click to come back.</div>
+<div id="warm" class="uiZ" hidden><div><b id="wmT"></b><p id="wmS"></p><div id="wmF"></div></div><div id="wmB"></div></div>
 <div id="aimL" hidden></div>
 <div id="wheel" hidden></div>
 <div id="talk" hidden><div class="tkB"><header><b id="tkN"></b><span id="tkT"></span><em id="tkM"></em><button type="button" class="act alt" id="tkX">Leave</button></header><small id="tkZ" hidden></small><p id="tkL"></p><div id="tkO"></div></div></div>
-<div id="fun" hidden><b id="fnT"></b><span id="fnH"></span><canvas id="fnC" width="640" height="300"></canvas><button type="button" class="act alt fnB" id="fnX">Stop</button></div>
+<div id="fun" hidden><b id="fnT"></b><span id="fnH"></span><em id="fnA"></em><canvas id="fnC" width="640" height="300"></canvas><button type="button" class="act alt fnB" id="fnX">Stop</button></div>
 <div id="hunt" hidden><div id="hS"></div><div id="hX"><i></i><i></i><i></i><i></i><b></b></div><div id="hP"><b id="hT"></b><u><em id="hR"></em></u><div id="hB"></div></div></div>
 <div id="flash"></div>
 <div id="stick" hidden><i></i></div>
