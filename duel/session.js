@@ -1,6 +1,7 @@
 /* MIND VS HANDS: one match, seen from this computer. LocalGame = practice against bots, OnlineGame = the room on the server.
    Both speak the same language to main.js:
-     g.me, g.foe      entities {id,name,kind,body,arms,trk,tape,alive,hp,score,flip,roll,trick,trickK,scoped}
+     g.me, g.foe      me and the enemy that matters most right now (a team match has up to five: g.foes)
+                      entities {id,name,kind,body,arms,trk,tape,alive,hp,score,flip,roll,trick,trickK,scoped}
      g.clock()        seconds, the time base of the weapon state          g.tick(dt)   once per frame, calls main's onEvent(e)
      g.phase          'count' | 'live' | 'pause' | 'over'                 g.left, g.goal, g.mode, g.drones
      g.fired(rec)     my bullet has left the barrel (rec = {s,snap,h,p,scopeK,...})
@@ -10,16 +11,17 @@ import * as Q from './rules.js';
 import { Tricks, judge } from './tricks.js';
 import { Bot } from './bots.js';
 
-export const entity = (id, name, kind) => ({ id, name, kind, body: P.newBody(kind), arms: Q.newArms(), trk: new Tricks(), tape: new Q.Tape(6), alive: false, hp: 100, score: 0, tagouts: 0, flip: 0, roll: 0, trick: '', trickK: 0, scoped: false, behind: false, sprint: false, lastH: 0, stepD: 0, fireT: 9 });
+export const entity = (id, name, kind, team = 0) => ({ id, team, name, kind, body: P.newBody(kind), arms: Q.newArms(), trk: new Tricks(), tape: new Q.Tape(6), alive: false, hp: 100, score: 0, tagouts: 0, flip: 0, roll: 0, trick: '', trickK: 0, scoped: false, behind: false, sprint: false, lastH: 0, stepD: 0, fireT: 9 });
 
 export class LocalGame {
   constructor({ mode, level, name, kind }, onEvent) {
     this.online = false; this.say = onEvent; this.mode = level === 'range' ? 'practice' : mode; this.level = level; this.t = 0; const foeKind = kind === 'link' ? 'hands' : 'link', seats = [{ id: 'me', name, kind }]; if (level !== 'range') seats.push({ id: 'bot', name: `${level[0].toUpperCase()}${level.slice(1)} bot`, kind: foeKind, tough: false });
-    this.m = Q.newMatch(this.mode, seats, (Math.random() * 1e9) | 0); this.me = entity('me', name, kind); this.foe = seats[1] ? entity('bot', seats[1].name, foeKind) : null; this.rand = P.rng((Math.random() * 1e9) | 0);
+    this.m = Q.newMatch(this.mode, seats, (Math.random() * 1e9) | 0); this.me = entity('me', name, kind); this.foe = seats[1] ? entity('bot', seats[1].name, foeKind, 1) : null; this.rand = P.rng((Math.random() * 1e9) | 0);
     this.all = this.foe ? [this.me, this.foe] : [this.me]; for (const e of this.all) e.arms = Q.playerOf(this.m, e.id).arms; if (this.foe) { this.bot = new Bot(level, (Math.random() * 1e6) | 0); this.bot.tricky = this.mode !== 'duel'; } this.sync();
   }
   clock() { return this.t; }
-  get phase() { return this.m.phase === 'sudden' ? 'live' : this.m.phase; } get left() { return this.m.phase === 'sudden' ? this.m.sudden : this.m.left; } get goal() { return Q.MODES[this.mode].goal; } get drones() { return this.m.drones; } get sudden() { return this.m.phase === 'sudden'; }
+  get teams() { return false; } get foes() { return this.foe ? [this.foe] : []; }
+  get phase() { return this.m.phase === 'sudden' ? 'live' : this.m.phase; } get left() { return this.m.phase === 'sudden' ? this.m.sudden : this.m.left; } get goal() { return this.m.goal; } get drones() { return this.m.drones; } get sudden() { return this.m.phase === 'sudden'; }
   canPlay(e = this.me) { return Q.canPlay(this.m, Q.playerOf(this.m, e.id)); }
   sync() { for (const e of this.all) { const p = Q.playerOf(this.m, e.id); e.alive = p.alive; e.hp = p.hp; e.score = p.score; e.tagouts = p.tagouts; e.stat = p; e.arms = p.arms; e.respawn = p.respawn; } }
   tick(dt) {
@@ -41,16 +43,26 @@ export class LocalGame {
 
 export class OnlineGame {
   constructor(net, onEvent) {
-    this.online = true; this.net = net; this.say = onEvent; this.off = []; const S = net.self, F = net.enemy; this.watch = net.spectator; this.me = entity(this.watch ? -5 : net.id, S?.name || '', S?.kind || 'hands'); const list = net.players; this.foe = null; this.all = [this.me]; this.over = null; this.lastCount = 9; this.drones = [];
-    if (this.watch) { this.all = list.map((p) => entity(p.id, p.name, p.kind)); this.foe = this.all[1] || null; this.seen = this.all[0] || null; for (const e of this.all) { const p = list.find((x) => x.id === e.id); e.alive = p.alive !== false; e.hp = p.hp ?? 100; } /* came in the middle: they are already on the deck */ } else if (F) { this.foe = entity(F.id, F.name, F.kind); this.all.push(this.foe); }
-    const on = (n, f) => this.off.push(net.on(n, f));
+    this.online = true; this.net = net; this.say = onEvent; this.off = []; const S = net.self; this.watch = net.spectator; this.me = entity(this.watch ? -5 : net.id, S?.name || '', S?.kind || 'hands', S?.team || 0); const list = net.players; this.foe = null; this.all = [this.me]; this.over = null; this.lastCount = 9; this.drones = [];
+    if (this.watch) { this.all = list.map((p) => this.make(p)); this.seen = this.all[0] || null; } else for (const p of list) if (p.id !== net.id) this.all.push(this.make(p)); this.pick();
+    const on = (n, f) => this.off.push(net.on(n, f)); on('room', () => this.people());
     on('start', (m) => { this.setDrones(); this.say({ e: 'go' }); }); on('count', () => { this.over = null; this.lastCount = 9; this.setDrones(); }); on('resume', () => { this.lastCount = 9; this.say({ e: 'resume' }); }); on('pause', (m) => this.say({ e: 'pause', ms: m.ms }));
     on('spawn', (m) => { const e = this.by(m.id); if (!e) return; e.alive = true; e.hp = m.hp; e.arms = Q.newArms(); P.placeBody(e.body, m.p, m.h); e.lastH = m.h; e.trk.reset(); e.tape.clear(); e.shieldT = m.shield; this.say({ e: 'spawn', id: this.me.id === m.id ? 'me' : m.id, p: m.p, h: m.h }); });
     on('corr', (m) => { P.placeBody(this.me.body, m.p, m.h); this.say({ e: 'corr' }); }); on('hp', (m) => { const e = this.by(m.id); if (e) e.hp = m.hp; }); on('sudden', () => this.say({ e: 'sudden' }));
     on('shot', (m) => this.say({ e: 'shot', id: m.id, gun: m.gun, o: m.o, d: m.d, own: false })); on('fx', (m) => this.say({ e: 'fx', id: m.id, k: m.k, a: m.a })); on('deny', (m) => { if (m.ammo) Object.assign(this.me.arms.ammo, m.ammo); this.say({ e: 'deny', why: m.why }); });
     on('fall', (m) => { const e = this.by(m.id); if (e) { e.alive = false; e.back = m.back; } this.say({ e: 'fall', id: this.k(m.id), by: this.k(m.by) }); });
     on('tag', (m) => { if (typeof m.id === 'string') { const d = this.drones.find((x) => x.id === m.id); if (d) { d.alive = false; d.back = m.back; } this.say({ e: 'drone', by: this.k(m.by), id: m.id, p: m.p, score: m.score, tags: m.tags }); return; } const e = this.by(m.id); if (e) { e.hp = m.hp; if (m.out) { e.alive = false; e.back = m.back; } } this.say({ ...m, e: m.out ? 'tagout' : 'hurt', by: this.k(m.by), id: this.k(m.id) }); });
-    on('end', (m) => { this.over = m; this.say({ e: 'over', winner: this.k(m.winner), draw: m.draw, why: m.why, final: m.final }); }); this.setDrones(); this.sync();
+    on('end', (m) => { this.over = m; this.say({ e: 'over', winner: this.k(m.winner), team: m.team, draw: m.draw, why: m.why, final: m.final }); }); this.setDrones(); this.sync();
+  }
+  /* somebody who may already be on the deck */
+  make(p) { const e = entity(p.id, p.name, p.kind, p.team || 0); e.alive = p.alive !== false && p.on !== false && this.net.phase !== 'count'; e.hp = p.hp ?? 100; return e; }
+  get teams() { return this.net.size > 1; } get myTeam() { return this.watch ? 0 : this.me.team; } get foes() { return this.all.filter((e) => e.team !== this.myTeam); } get mates() { return this.all.filter((e) => e !== this.me && e.team === this.myTeam); } total(t) { return this.net.ts[t] || 0; }
+  /* the enemy the rest of the game looks at: the nearest one on the deck */
+  pick() { const F = this.foes, a = this.watch ? null : this.me.body.p; let b = null, bd = 1e9; for (const e of F) { const d = (e.alive ? 0 : 1e4) + (a ? Math.hypot(e.body.p[0] - a[0], e.body.p[1] - a[1], e.body.p[2] - a[2]) : 0); if (d < bd) { bd = d; b = e; } } this.foe = b; }
+  /* a team match goes on while people come, lose the connection and leave */
+  people() {
+    if (!this.teams || this.over || !['live', 'count'].includes(this.net.phase)) return; const L = this.net.players; for (const p of L) { if (p.id === this.net.id && !this.watch) { this.me.team = p.team; continue; } const e = this.by(p.id); if (!e) { const n = this.make(p); this.all.push(n); this.say({ e: 'join', id: n.id }); } else if (p.on === false && e.alive) { e.alive = false; e.back = 0; this.say({ e: 'lost', id: e.id }); } }
+    for (const e of [...this.all]) if ((e !== this.me || this.watch) && !L.some((p) => p.id === e.id)) { this.all.splice(this.all.indexOf(e), 1); this.say({ e: 'left', id: e.id, who: e }); } this.pick();
   }
   k(id) { return id === this.me.id ? 'me' : id; } by(id) { return this.all.find((e) => e.id === id); }
   setDrones() { this.drones = (this.net.match?.drones || []).map((d) => ({ ...d, drone: true, p: [0, 0, 0], r: Q.DRONE_R, back: 0 })); }
@@ -62,7 +74,7 @@ export class OnlineGame {
     const N = this.net, now = N.time(); if (this.phase === 'count' && N.match?.goAt) { const n = Math.ceil((N.match.goAt - now) / 1000); if (n < this.lastCount && n > 0) { this.lastCount = n; this.say({ e: 'count', n }); } }
     if (this.mode !== 'duel' && this.phase === 'live') for (const d of this.drones) { Q.dronePos(d, N.matchTime(), d.p); if (!d.alive && d.back && now >= d.back) d.alive = true; }
     for (const e of this.all) { if (e === this.me && !this.watch) continue; const r = N.remote(undefined, e.id), b = e.body; if (!r) continue; for (let i = 0; i < 3; i++) { b.p[i] = b.rp[i] = r.p[i]; b.v[i] = r.v[i]; } b.h = r.h; b.pitch = r.pitch; b.face = r.face ?? r.h; b.wasGround = b.ground; b.ground = !!r.ground; b.crouch = !!r.crouch; b.tall = P.HEIGHT[e.kind][b.crouch ? 'crouch' : 'stand']; b.eye = P.EYE[e.kind][b.crouch ? 'crouch' : 'stand']; b.slide = !!r.slide; b.hover = !!r.hover; b.hook = r.grapple ? 2 : 0; e.scoped = !!r.scoped; e.arms.scopeK = r.scopeK || 0; e.arms.gun = r.gun || 'longhorn'; e.flip = r.flip || 0; e.roll = r.roll || 0; e.behind = !!r.behind; e.trick = r.trick || ''; e.trickK = r.trickK; e.sprint = !!r.sprint; e.stale = r.stale; }
-    this.sync();
+    this.sync(); this.pick();
   }
   fired(r) { const e = this.me; r.n = this.net.sendShot({ o: r.s.o, d: r.d, gun: r.s.gun, scoped: e.scoped, h: r.h, pitch: r.p }); }
   hit(r, h) { if (r.n) this.net.sendHit(r.n, { id: h.id === 'me' ? this.me.id : h.id, part: h.part, p: h.p, ms: r.s.t * 1000 }); return null; }

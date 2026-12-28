@@ -60,16 +60,23 @@ export function makeHud(root, cb = {}) {
     if (switched.n !== seenS) { seenS = switched.n; seen = clicked.n; again(D.f[switched.i].c, 'new'); api.note(`${CLICKS[switched.i]}: ${plain(doing(switched.i))}`, 1.6); } else if (clicked.n !== seen) { seen = clicked.n; if (strip.at < 0) again(D.f[clicked.i].c, 'hit'); }
   }
 
+  /* ---- names of the own team, kept between frames */
+  const tagE = new Map(), tagBox = mk('tags'); root.prepend(tagBox);
+  function drawTags(l) {
+    for (const [id, t] of tagE) if (!l?.some((q) => q.id === id)) { t.e.remove(); tagE.delete(id); }
+    for (const q of l || []) { let t = tagE.get(q.id); if (!t) { const e = el('div', 'nt'), n = el('b'), h = el('i'); e.append(n, h); tagBox.append(e); tagE.set(q.id, t = { e, n, h, k: '' }); } const k = q.name + q.side + Math.round(q.hp); if (k !== t.k) { t.k = k; t.n.textContent = q.name; t.e.classList.toggle('mind', q.side === 'link'); t.e.classList.toggle('hands', q.side === 'hands'); t.h.style.transform = `scaleX(${clamp(q.hp / 100, 0, 1)})`; } t.e.style.transform = `translate(${(q.x * innerWidth).toFixed(1)}px,${(q.y * innerHeight).toFixed(1)}px) translate(-50%,-100%) scale(${clamp(1.12 - q.d / 130, .72, 1.05).toFixed(2)})`; }
+  }
+
   /* ---- small map: the deck from above, turned with the player */
   let base = null, mapD = 0; const mctx = D.map.getContext('2d');
   function setMap(boxes, b) { const s = 4, c = document.createElement('canvas'); c.width = Math.ceil((b.x1 - b.x0) * s); c.height = Math.ceil((b.z1 - b.z0) * s); const g = c.getContext('2d'); for (const q of [...boxes].sort((m, n) => m.c[1] + m.h[1] - n.c[1] - n.h[1])) { const t = q.c[1] + q.h[1]; if (t < -3) continue; g.save(); g.translate((q.c[0] - b.x0) * s, (q.c[2] - b.z0) * s); g.rotate(-(q.yaw || 0)); g.fillStyle = t < .3 ? '#3a464e' : t < 3 ? '#6d7e88' : '#9fb0ba'; g.fillRect(-q.h[0] * s, -q.h[2] * s, q.h[0] * 2 * s, q.h[2] * 2 * s); g.restore(); } base = { c, s, b }; }
-  function drawMap(m, dt) { const on = ctl.minimap && base && m; show('map', on); if (!on || (mapD -= dt) > 0) return; mapD = .05; const g = mctx, W = D.map.width, z = 1.1; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, W); g.save(); g.beginPath(); g.arc(W / 2, W / 2, W / 2 - 2, 0, 7); g.clip(); g.fillStyle = '#0c1216cc'; g.fillRect(0, 0, W, W); g.translate(W / 2, W / 2); /* forward is up; right of the player is right on the map */ const ch = Math.cos(m.h) * z, sh = Math.sin(m.h) * z; g.transform(-ch, -sh, sh, -ch, 0, 0); const px = (x, zz) => [(x - m.x) * base.s, (zz - m.z) * base.s]; g.drawImage(base.c, ...px(base.b.x0, base.b.z0)); if (m.go) { const [x, y] = px(m.go[0], m.go[1]); g.strokeStyle = '#56dcff'; g.lineWidth = 4; g.beginPath(); g.arc(x, y, 9, 0, 7); g.stroke(); } for (const f of m.foes || []) { const [x, y] = px(f[0], f[1]); g.fillStyle = '#ff9147'; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); } g.restore(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(W / 2, W / 2 - 13); g.lineTo(W / 2 + 9, W / 2 + 10); g.lineTo(W / 2, W / 2 + 5); g.lineTo(W / 2 - 9, W / 2 + 10); g.fill(); }
+  function drawMap(m, dt) { const on = ctl.minimap && base && m; show('map', on); if (!on || (mapD -= dt) > 0) return; mapD = .05; const g = mctx, W = D.map.width, z = 1.1; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, W); g.save(); g.beginPath(); g.arc(W / 2, W / 2, W / 2 - 2, 0, 7); g.clip(); g.fillStyle = '#0c1216cc'; g.fillRect(0, 0, W, W); g.translate(W / 2, W / 2); /* forward is up; right of the player is right on the map */ const ch = Math.cos(m.h) * z, sh = Math.sin(m.h) * z; g.transform(-ch, -sh, sh, -ch, 0, 0); const px = (x, zz) => [(x - m.x) * base.s, (zz - m.z) * base.s]; g.drawImage(base.c, ...px(base.b.x0, base.b.z0)); if (m.go) { const [x, y] = px(m.go[0], m.go[1]); g.strokeStyle = '#56dcff'; g.lineWidth = 4; g.beginPath(); g.arc(x, y, 9, 0, 7); g.stroke(); } for (const f of m.mates || []) { const [x, y] = px(f[0], f[1]); g.fillStyle = m.warm ? '#56dcff' : '#ff9147'; g.fillRect(x - 7, y - 7, 14, 14); } for (const f of m.foes || []) { const [x, y] = px(f[0], f[1]); g.fillStyle = m.mates && !m.warm ? '#56dcff' : '#ff9147'; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); } g.restore(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(W / 2, W / 2 - 13); g.lineTo(W / 2 + 9, W / 2 + 10); g.lineTo(W / 2, W / 2 + 5); g.lineTo(W / 2 - 9, W / 2 + 10); g.fill(); }
 
   /* ------------------------------------------------------------ public */
   const S = { air: false, watching: false }; let hitT = 0, callT = 0, noteT = 0, spinShow = 0, pips = ['', '']; const later = (node, ms) => setTimeout(() => node.remove(), ms);
   /* a row of marks, one for every point of a short match */
   function pip(k, n, goal, i) { const key = n + '/' + goal; if (pips[i] === key) return; pips[i] = key; const p = D[k + 'P']; p.textContent = ''; if (goal > 0 && goal <= 15) for (let q = 0; q < goal; q++) p.append(el('i', q < n ? 'on' : '')); }
-  function person(k, p, goal, i) { put(k + 'N', p?.name || (k === 'foe' ? 'Waiting' : 'You')); put(k + 'K', p?.tag || (p?.kind === 'link' ? 'Mind' : p?.kind === 'hands' ? 'Hands' : p?.kind === 'range' ? 'Free range' : '')); put(k + 'S', String(p?.score ?? 0)); cls(k, 'mind', p?.kind === 'link'); cls(k, 'hands', p?.kind === 'hands'); pip(k, p?.score || 0, goal, i); }
+  function person(k, p, goal, i) { put(k + 'N', p?.name || (k === 'foe' ? 'Waiting' : 'You')); put(k + 'K', p?.tag || (p?.kind === 'link' ? 'Mind' : p?.kind === 'hands' ? 'Hands' : p?.kind === 'range' ? 'Free range' : '')); put(k + 'S', String(p?.score ?? 0)); const side = p?.side || p?.kind; cls(k, 'mind', side === 'link'); cls(k, 'hands', side === 'hands'); pip(k, p?.score || 0, goal, i); }
   const api = {
     root, visible(on) { root.hidden = !on; },
     /* once per frame with the state object (see the report). Missing fields are simply not shown */
@@ -86,7 +93,7 @@ export function makeHud(root, cb = {}) {
       if (hitT > 0) { hitT -= dt; cls('hit', 'on', hitT > 0); } if (callT > 0 && (callT -= dt) <= 0) show('call', false); if (noteT > 0 && (noteT -= dt) <= 0) cls('note', 'on', false);
       show('back', m.alive === false && s.respawn > 0 && !s.final); if (s.respawn > 0) { put('backT', String(Math.ceil(s.respawn))); put('backS', s.respawnText || 'Back on deck'); } show('spec', !!s.watching); if (s.watching) { put('specT', 'Watching'); put('specN', s.watching); }
       show('touch', tch && alive); const sk = tch && stick.id !== null; show('stick', sk); if (sk) { sty('stick', 'left', stick.ox + 'px'); sty('stick', 'top', stick.oy + 'px'); D.stick.firstChild.style.transform = `translate(${stick.x * 40}px,${-stick.y * 40}px)`; } if (tch) cls('touch', 'scoped', input.scoped);
-      tickWheel(); tickStrip(); drawMap(s.map, dt);
+      tickWheel(); tickStrip(); drawMap(s.map, dt); drawTags(s.tags);
     },
     wheel: drawWheel, /* call from the input hook onWheel */ setMap,
     /* own shot landed: kind 'body' | 'head' | 'out' (tagged out) | 'drone' */
@@ -95,14 +102,16 @@ export function makeHud(root, cb = {}) {
     hurt(angle, amount = .5) { const a = el('i'); a.style.setProperty('--a', angle + 'rad'); a.style.setProperty('--o', clamp(.45 + amount, 0, 1)); D.hurt.append(a); later(a, 1100); },
     /* the trick feed. {tags:['720','NO-SCOPE'], score:950, dist:84} */
     trick(t) { const r = el('div', 'tr' + (t.score >= 800 ? ' big' : '')), g = el('div', 'tg'); const tags = [...(t.tags || [])]; if (t.dist > 40 && !tags.some((q) => /\d m$/.test(q))) tags.push(`${Math.round(t.dist)} m`); tags.forEach((q, i) => { const s = el('span', '', q); s.style.animationDelay = i * 70 + 'ms'; g.append(s); }); const v = el('strong', '', `+${t.score}`); v.style.animationDelay = tags.length * 70 + 'ms'; r.append(v, g); D.feed.prepend(r); while (D.feed.children.length > 3) D.feed.lastChild.remove(); setTimeout(() => r.classList.add('bye'), 3300); later(r, 3700); },
+    /* a team match: who tagged whom. by = null: fell into the sea */
+    kill(by, id, a = '', b = '') { const r = el('div', 'kl'); if (by) r.append(el('b', a === 'link' ? 'mind' : 'hands', by), el('span', '', 'tagged')); r.append(el('b', b === 'link' ? 'mind' : 'hands', id)); if (!by) r.append(el('span', '', 'fell overboard')); D.feed.append(r); while (D.feed.children.length > 5) D.feed.firstChild.remove(); setTimeout(() => r.classList.add('bye'), 4300); later(r, 4700); },
     /* big line in the upper middle: "TAGGED OUT" / "cryko" */
     call(title, sub = '', sec = 1.8, tone = '') { D.call.className = 'h-call ' + tone; put('callT', title); put('callS', sub); show('call', false); void D.call.offsetWidth; show('call', true); callT = sec; },
     note(text, sec = 2.2) { put('note', text); cls('note', 'on', true); noteT = sec; },
     /* the last shot again: black bars and who did it. final(null) ends it */
     final(f) { show('final', !!f); root.classList.toggle('cine', !!f); if (!f) return; put('finT', f.title || 'FINAL SHOT'); put('finN', f.name || ''); put('finG', (f.tags || []).join(' · ')); put('finS', f.score ? `+${f.score}` : ''); D.final.classList.toggle('mind', f.kind === 'link'); D.final.classList.toggle('hands', f.kind === 'hands'); },
-    /* Tab: rows = [[label, mine, theirs], ...], people = [me, foe]; board(null) closes it */
+    /* Tab: rows = [[label, mine, theirs], ...], people = [me, foe]; board(null) closes it. In a team match a row is one place on both lists */
     board(rows, people = []) { show('board', !!rows); if (!rows) return; const t = el('table'), hd = el('thead'), b = el('tbody'), r0 = el('tr'); r0.append(el('th', people[0]?.kind === 'link' ? 'mind' : 'hands', people[0]?.name || 'You'), el('th'), el('th', people[1]?.kind === 'link' ? 'mind' : 'hands', people[1]?.name || '')); hd.append(r0); for (const [l, x, y] of rows) { const r = el('tr'); r.append(el('td', '', x), el('th', '', l), el('td', '', y ?? '')); b.append(r); } t.append(hd, b); D.board.replaceChildren(t); },
-    reset() { D.feed.textContent = D.hurt.textContent = ''; hitT = callT = spinShow = 0; show('call', false); cls('hit', 'on', false); api.final(null); api.board(null); },
+    reset() { D.feed.textContent = D.hurt.textContent = ''; drawTags(null); hitT = callT = spinShow = 0; show('call', false); cls('hit', 'on', false); api.final(null); api.board(null); },
   };
   return api;
 }

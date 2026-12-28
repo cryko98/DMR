@@ -1,4 +1,4 @@
-/* MIND VS HANDS - online duels. One Durable Object per room (two seats, up to ten people watching) and one more,
+/* MIND VS HANDS - online duels. One Durable Object per room (two teams of one to five, up to ten people watching) and one more,
    named "#rooms", that keeps the list of rooms. The match itself is duel/rules.js, the same file local practice uses;
    this object feeds it the clock, checks what the players claim and tells everybody what happened.
    Nothing about a person is stored: names live in memory only, the room list holds codes, first names and numbers. */
@@ -8,7 +8,8 @@ import { BOUNDS } from '../../duel/deck.js';
 import { Tricks, judge } from '../../duel/tricks.js';
 import { PROTO, STATE_BYTES, LAG_MAX, GUN_IDS, EXTRA_MS, Track, readState, turn } from '../../duel/net.js';
 
-const MAX_ROOMS = 20, MAX_WATCH = 10, MAX_JSON = 1200, BACK_MS = 20000, AWAY_MS = 30000, SILENT_MS = 12000, IDLE_MS = 600000, RENEW_MS = 60000, ROOM_TTL = 150000, HOLD_MS = 8000, TICK_MS = 50, RESUME_MS = 3000, MAX_PAUSES = 3;
+const MAX_ROOMS = 20, MAX_WATCH = 10, MAX_JSON = 1200, BACK_MS = 20000, AWAY_MS = 30000, SILENT_MS = 12000, IDLE_MS = 600000, RENEW_MS = 60000, ROOM_TTL = 150000, HOLD_MS = 8000, TICK_MS = 50, RESUME_MS = 3000, MAX_PAUSES = 3, SEATS = R.MAX_TEAM * 2, START_MS = 30000;
+const sizeOf = (v) => Math.max(1, Math.min(R.MAX_TEAM, Math.round(+v) || 1));
 const EXTRA = 5, RATE = 70, BURST = 210; // messages a second, and how many may come at once after a network hiccup
 const CODE = /^[A-Z0-9]{4}$/, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', ZNAME = 'DeadManRolln';
 const BAD = ['fuck', 'shit', 'nigg', 'fag', 'cunt', 'bitch', 'rape', 'hitler', 'nazi', 'kike', 'retard', 'whore', 'slut', 'dick', 'cock', 'pussy'];
@@ -26,7 +27,7 @@ export async function duel(req, env, url, cors) {
   if (!cors['Access-Control-Allow-Origin']) return new Response('forbidden', { status: 403 });
   /* who is asking: only used in memory to stop one computer from filling all the rooms */
   const who = /^(localhost|127\.0\.0\.1)$/.test(url.hostname) ? '' : encodeURIComponent(req.headers.get('CF-Connecting-IP') || '');
-  if (p === '/quick') { const r = await dir('/quick?who=' + who); return new Response(await r.text(), { status: r.status, headers: head }); }
+  if (p === '/quick') { const r = await dir('/quick?who=' + who + '&size=' + sizeOf(url.searchParams.get('size'))); return new Response(await r.text(), { status: r.status, headers: head }); }
   const m = p.match(/^\/room\/([A-Z0-9]{4})$/); if (!m) return new Response('not found', { status: 404, headers: head });
   if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected a websocket', { status: 426 });
   const ok = await (await dir('/claim?code=' + m[1] + '&who=' + who)).json();
@@ -38,7 +39,7 @@ export class Duel {
   constructor(state, env) {
     this.state = state; this.env = env;
     /* as a room */
-    this.t0 = Date.now(); this.code = ''; this.pub = false; this.mode = 'duel'; this.phase = 'lobby'; this.seats = [null, null]; this.watch = new Set(); this.conns = new Set(); this.host = 0; this.m = null; this.shots = new Map();
+    this.t0 = Date.now(); this.code = ''; this.pub = false; this.mode = 'duel'; this.phase = 'lobby'; this.seats = Array(SEATS).fill(null); this.size = 1; this.startAt = 0; this.startT = null; this.batch = []; this.bus = null; this.watch = new Set(); this.conns = new Set(); this.host = 0; this.m = null; this.shots = new Map();
     this.beat = null; this.slow = null; this.last = 0; this.goAt = 0; this.t0m = 0; this.renewed = 0; this.busyAt = Date.now(); this.hpAt = 0;
   }
   async fetch(req) { const u = new URL(req.url); return u.hostname === 'dir' ? this.dir(u) : this.enter(req); }
@@ -48,25 +49,27 @@ export class Duel {
     if (!this.rooms) { this.asks = new Map(); const got = await this.state.storage.list({ prefix: 'r:' }); if (!this.rooms) { this.rooms = new Map(); for (const [k, r] of got) this.rooms.set(k.slice(2), r); } }
     const q = u.searchParams, code = q.get('code') || '', who = q.get('who') || '', now = Date.now(), L = this.rooms, put = (c, r) => { L.set(c, r); this.state.storage.put('r:' + c, r); }, del = (c) => { if (L.delete(c)) this.state.storage.delete('r:' + c); };
     for (const [c, r] of L) if (now - r.t > ROOM_TTL) del(c);
-    if (u.pathname === '/list') return Response.json({ max: MAX_ROOMS, open: L.size, rooms: [...L].filter(([, r]) => r.pub && r.n > 0).map(([c, r]) => ({ code: c, host: r.host, mode: r.mode, phase: r.phase, n: r.n })) });
+    if (u.pathname === '/list') return Response.json({ max: MAX_ROOMS, open: L.size, rooms: [...L].filter(([, r]) => r.pub && r.n > 0).map(([c, r]) => ({ code: c, host: r.host, mode: r.mode, phase: r.phase, n: r.n, max: (r.size || 1) * 2 })) });
     if (!CODE.test(code) && u.pathname !== '/quick') return Response.json({ ok: false });
     if (u.pathname === '/release') { del(code); return Response.json({ ok: true }); }
-    if (u.pathname === '/update') { const r = L.get(code) || { n: 0 }, n = +q.get('n') || 0; put(code, { t: now, n, phase: q.get('phase') || 'lobby', mode: q.get('mode') || 'duel', host: (q.get('host') || '').slice(0, 16), pub: q.get('pub') === '1', hold: (r.hold || []).slice(Math.max(0, n - r.n)) }); return Response.json({ ok: true }); }
+    if (u.pathname === '/update') { const r = L.get(code) || { n: 0 }, n = +q.get('n') || 0; put(code, { t: now, n, phase: q.get('phase') || 'lobby', mode: q.get('mode') || 'duel', size: sizeOf(q.get('size')), host: (q.get('host') || '').slice(0, 16), pub: q.get('pub') === '1', hold: (r.hold || []).slice(Math.max(0, n - r.n)) }); return Response.json({ ok: true }); }
     /* the same computer opening room after room: at most 6 new ones in ten minutes */
     const may = () => { if (!who) return true; if (this.asks.size > 2000) this.asks.clear(); const a = (this.asks.get(who) || []).filter((t) => now - t < 600000); if (a.length >= 6) return false; a.push(now); this.asks.set(who, a); return true; };
-    const fresh = (pub) => ({ t: now, n: 0, phase: 'lobby', mode: 'duel', host: '', pub, hold: [now + HOLD_MS] });
+    const fresh = (pub, size = 1) => ({ size, t: now, n: 0, phase: 'lobby', mode: 'duel', host: '', pub, hold: [now + HOLD_MS] });
     if (u.pathname === '/claim') { const old = L.get(code); if (old) return Response.json({ ok: true, pub: old.pub }); if (L.size >= MAX_ROOMS || !may()) return Response.json({ ok: false }); put(code, fresh(false)); return Response.json({ ok: true, pub: false }); }
     if (u.pathname === '/quick') {
       /* somebody who was just sent here counts as a player until the seat is really taken */
-      for (const [c, r] of L) { const hold = r.hold.filter((t) => t > now); if (!r.pub || r.phase !== 'lobby' || r.n + hold.length >= 2) continue; put(c, { ...r, hold: [...hold, now + HOLD_MS] }); return Response.json({ code: c }); }
+      /* a room of the wanted size first, then any other team match; a running team match takes people too. The fullest one wins */
+      const size = sizeOf(q.get('size')), free = [...L].filter(([, r]) => r.pub && ((r.size || 1) > 1) === (size > 1) && (r.phase === 'lobby' || size > 1) && r.n + r.hold.filter((t) => t > now).length < (r.size || 1) * 2).sort(([, a], [, b]) => (b.size === size) - (a.size === size) || b.n - a.n);
+      for (const [c, r] of free) { const hold = r.hold.filter((t) => t > now); put(c, { ...r, hold: [...hold, now + HOLD_MS] }); return Response.json({ code: c }); }
       if (L.size >= MAX_ROOMS || !may()) return Response.json({ err: 'busy' }, { status: 503 });
-      let c; do { c = [...crypto.getRandomValues(new Uint8Array(4))].map((v) => ABC[v % ABC.length]).join(''); } while (L.has(c)); put(c, fresh(true)); return Response.json({ code: c });
+      let c; do { c = [...crypto.getRandomValues(new Uint8Array(4))].map((v) => ABC[v % ABC.length]).join(''); } while (L.has(c)); put(c, fresh(true, size)); return Response.json({ code: c });
     }
     return Response.json({ ok: false }, { status: 404 });
   }
   /* tell the list how this room is doing */
   report(path = '/update') {
-    if (!this.code) return; this.renewed = Date.now(); const h = this.seat(this.host), q = new URLSearchParams({ code: this.code, n: this.people().length, phase: this.phase === 'lobby' ? 'lobby' : 'match', mode: this.mode, host: h ? h.name : '', pub: this.pub ? '1' : '' });
+    if (!this.code) return; this.renewed = Date.now(); const h = this.seat(this.host), q = new URLSearchParams({ code: this.code, n: this.people().length, phase: this.phase === 'lobby' ? 'lobby' : 'match', mode: this.mode, size: this.size, host: h ? h.name : '', pub: this.pub ? '1' : '' });
     if (!this.list) this.list = this.env.DUEL.get(this.env.DUEL.idFromName('#rooms')); /* one stub: calls arrive in order */ this.list.fetch('https://dir' + path + '?' + q).catch(() => { this.list = null; });
   }
 
@@ -74,14 +77,18 @@ export class Duel {
   now() { return Date.now() - this.t0; }
   people() { return this.seats.filter(Boolean); }
   seat(id) { return this.seats[id - 1] || null; }
-  other(p) { return this.seats[2 - p.id] || null; }
+  /* the enemies, and the one a 1v1 is about */
+  foes(p) { return this.people().filter((o) => o.team !== p.team); }
+  other(p) { return this.foes(p)[0] || null; }
+  count(t) { return this.people().filter((p) => p.team === t).length; }
+  get running() { return this.phase === 'live' || this.phase === 'count' || this.phase === 'pause'; }
   send(c, o) { if (!c) return; try { c.ws.send(typeof o === 'string' || o instanceof ArrayBuffer ? o : JSON.stringify(o)); } catch (e) { /* closing */ } }
   all(o, except) { const s = o instanceof ArrayBuffer ? o : JSON.stringify(o); for (const p of this.seats) if (p && p.c && p.c !== except) this.send(p.c, s); for (const c of this.watch) if (c !== except) this.send(c, s); }
   close(c, code, why) { try { c.ws.close(code, why); } catch (e) { /* gone */ } this.gone(c); }
   enter(req) {
     this.code = req.headers.get('x-room') || this.code; if (!this.conns.size && !this.people().length) this.pub = req.headers.get('x-pub') === '1';
     const pair = new WebSocketPair(), ws = pair[1]; ws.accept(); try { ws.binaryType = 'arraybuffer'; } catch (e) { /* older runtime: it is already the default */ }
-    const c = { ws, p: null, watch: false, tokens: BURST, at: Date.now(), born: Date.now(), seen: Date.now(), bad: 0, open: true, hello: false }; if (this.conns.size >= MAX_WATCH + 6) { ws.close(4001, 'full'); return new Response(null, { status: 101, webSocket: pair[0] }); }
+    const c = { ws, p: null, watch: false, tokens: BURST, at: Date.now(), born: Date.now(), seen: Date.now(), bad: 0, open: true, hello: false }; if (this.conns.size >= MAX_WATCH + SEATS + 4) { ws.close(4001, 'full'); return new Response(null, { status: 101, webSocket: pair[0] }); }
     this.conns.add(c); ws.addEventListener('message', (e) => { try { this.message(c, e.data); } catch (x) { console.error('duel message', x && x.stack); if (++c.bad > 20) this.close(c, 4005, 'bad data'); } });
     const bye = () => this.gone(c); ws.addEventListener('close', bye); ws.addEventListener('error', bye);
     if (!this.slow) this.slow = setInterval(() => { try { this.sweep(); } catch (x) { console.error('duel sweep', x && x.stack); } }, 2000); return new Response(null, { status: 101, webSocket: pair[0] });
@@ -90,38 +97,53 @@ export class Duel {
     if (c.hello) return; c.hello = true; if (m.v !== PROTO) return this.close(c, 4009, 'old version');
     let name = cleanName(m.name); if (likeZach(name)) { let zach = false; if (typeof m.acct === 'string' && /^[0-9a-f]{64}$/.test(m.acct)) try { const r = await (await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('all')).fetch('https://a/me', { method: 'POST', body: JSON.stringify({ token: m.acct }) })).json(); zach = !!(r.me && r.me.zach); } catch (e) { zach = false; } name = zach ? ZNAME : 'Player' + Math.floor(100 + Math.random() * 900); }
     if (!c.open) return; let p = typeof m.tok === 'string' && m.tok.length === 32 ? this.people().find((s) => s.tok === m.tok) : null;
-    if (p) { if (p.c) { const old = p.c; p.c = null; old.p = null; this.close(old, 4006, 'opened somewhere else'); } p.c = c; c.p = p; p.lostAt = 0; p.away = false; }
-    else if (!m.watch && this.seats.includes(null) && this.phase !== 'live' && this.phase !== 'count' && this.phase !== 'pause') {
-      const i = this.seats.indexOf(null); if (this.phase === 'end') { this.phase = 'lobby'; this.m = null; }
-      p = { id: i + 1, name, kind: m.kind === 'link' ? 'link' : 'hands', assist: !!m.assist, tok: rnd(16), c, ready: false, away: false, awayAt: 0, lostAt: 0, pauses: 0, wins: 0, epoch: 0, hist: new Track(9000), bad: 0, badAt: 0, q: [], lastN: 0, lastAt: -1e9, outAt: 0, spawn: null, fxN: 0 };
-      this.seats[i] = p; c.p = p; for (const o of this.people()) o.ready = false; if (!this.seat(this.host)) this.host = p.id;
+    if (p) { if (p.c) { const old = p.c; p.c = null; old.p = null; this.close(old, 4006, 'opened somewhere else'); } p.c = c; c.p = p; p.lostAt = 0; p.away = false; if (this.size > 1 && this.running) R.back(this.m, p.id); }
+    else if (!m.watch && this.room4(m) && (this.size > 1 || !this.running)) {
+      const i = this.seats.indexOf(null), n0 = this.count(0), n1 = this.count(1), k = m.kind === 'link' ? 'link' : 'hands', same = (t) => this.people().filter((p) => p.team === t && p.kind === k).length, /* even teams first, then the same number of Minds on both */ team = n0 !== n1 ? +(n1 < n0) : same(0) !== same(1) ? +(same(1) < same(0)) : k === 'link' ? 0 : 1; if (this.phase === 'end') { this.phase = 'lobby'; this.m = null; }
+      p = { id: i + 1, team, name, kind: m.kind === 'link' ? 'link' : 'hands', assist: !!m.assist, tok: rnd(16), c, ready: false, away: false, awayAt: 0, lostAt: 0, pauses: 0, wins: 0, epoch: 0, hist: new Track(9000), bad: 0, badAt: 0, q: [], lastN: 0, lastAt: -1e9, outAt: 0, spawn: null, fxN: 0 };
+      this.seats[i] = p; c.p = p; if (this.size === 1) for (const o of this.people()) o.ready = false; if (!this.seat(this.host)) this.host = p.id; if (this.running) R.joinMatch(this.m, { id: p.id, name, kind: p.kind, team });
     } else { if (!m.watch) return this.close(c, 4001, 'full'); if (this.watch.size >= MAX_WATCH) return this.close(c, 4001, 'full'); c.watch = true; this.watch.add(c); }
-    this.busyAt = Date.now(); this.send(c, { t: 'welcome', id: p ? p.id : 0, watch: !p, tok: p ? p.tok : '', now: this.now(), epoch: p ? p.epoch : 0, spawns: this.phase === 'lobby' || this.phase === 'end' ? [] : this.people().map((s) => s.spawn).filter(Boolean), ...this.view() });
-    this.lobby(c); this.report(); if (p && this.phase === 'pause') this.resume();
+    this.busyAt = Date.now(); this.send(c, { t: 'welcome', id: p ? p.id : 0, watch: !p, tok: p ? p.tok : '', now: this.now(), epoch: p ? p.epoch : 0, spawns: this.phase === 'lobby' || this.phase === 'end' ? [] : this.people().filter((s) => s.spawn && this.m && R.playerOf(this.m, s.id)?.alive).map((s) => s.spawn), ...this.view() });
+    this.check(); this.lobby(c); this.report(); if (p && this.phase === 'pause') this.resume();
   }
+  /* is there a seat? The first one in an empty room says how big the teams are */
+  room4(m) { if (!this.people().length) this.size = sizeOf(m.size); return this.people().length < this.size * 2; }
+  /* everybody ready: go. In a team match a sleeper does not hold up the rest: with a ready player on both sides it starts after half a minute */
+  check() {
+    const P = this.people().filter((p) => p.c), ok = (this.phase === 'lobby' || this.phase === 'end') && [0, 1].every((t) => P.some((p) => p.team === t && p.ready)); if (ok && P.every((p) => p.ready)) { this.wait(0); this.begin(); return true; }
+    this.wait(ok && this.size > 1 ? START_MS : 0); return false;
+  }
+  wait(ms) { if (!ms) { clearTimeout(this.startT); this.startT = null; this.startAt = 0; } else if (!this.startT) { this.startAt = this.now() + ms; this.startT = setTimeout(() => { this.wait(0); const P = this.people().filter((p) => p.c); if ((this.phase === 'lobby' || this.phase === 'end') && [0, 1].every((t) => P.some((p) => p.team === t))) this.begin(); }, ms); } }
   view() {
-    const m = this.m; return { phase: this.phase, opts: { mode: this.mode }, pub: this.pub, host: this.host, watchers: this.watch.size, match: m && this.phase !== 'lobby' ? this.match() : null,
-      players: this.people().map((p) => { const s = m && R.playerOf(m, p.id); return { id: p.id, name: p.name, kind: p.kind, assist: p.assist, ready: p.ready, on: !!p.c, away: p.away, wins: p.wins, ...(s ? this.points(s) : { alive: true, hp: 100, score: 0, tagouts: 0, trick: 0, best: 0, bestTags: [] }) }; }) };
+    const m = this.m; return { phase: this.phase, opts: { mode: this.mode, size: this.size }, startAt: this.startAt, pub: this.pub, host: this.host, watchers: this.watch.size, match: m && this.phase !== 'lobby' ? this.match() : null,
+      players: this.people().map((p) => { const s = m && R.playerOf(m, p.id); return { id: p.id, team: p.team, name: p.name, kind: p.kind, assist: p.assist, ready: p.ready, on: !!p.c, away: p.away, wins: p.wins, ...(s ? this.points(s) : { alive: true, hp: 100, score: 0, tagouts: 0, trick: 0, best: 0, bestTags: [] }) }; }) };
   }
   points(s) { return { alive: s.alive, hp: Math.round(s.hp), score: s.score, tagouts: s.tagouts, falls: s.falls, trick: s.trick, best: s.best, bestTags: s.bestTags, shots: s.shots, hits: s.hits, streak: s.streak }; }
   /* t0 = the room time at which match time was 0 (drones and the clock follow from it) */
-  match() { const m = this.m; return { mode: m.mode, sudden: m.phase === 'sudden', goAt: this.goAt, t0: Math.round(this.now() - m.t * 1000), t: r2(m.t), left: m.left === Infinity ? -1 : r2(m.phase === 'sudden' ? m.sudden : m.left), goal: R.MODES[m.mode].goal, drones: m.drones.map((d) => ({ id: d.id, loop: d.loop, off: d.off, alive: d.alive })) }; }
+  match() { const m = this.m; return { mode: m.mode, sudden: m.phase === 'sudden', goAt: this.goAt, t0: Math.round(this.now() - m.t * 1000), t: r2(m.t), left: m.left === Infinity ? -1 : r2(m.phase === 'sudden' ? m.sudden : m.left), goal: m.goal, ts: this.ts(), drones: m.drones.map((d) => ({ id: d.id, loop: d.loop, off: d.off, alive: d.alive })) }; }
+  ts() { return [R.total(this.m, 0), R.total(this.m, 1)]; }
   sc() { return this.m.players.map((s) => [s.id, this.points(s)]); }
   lobby(except) { this.all({ t: 'room', ...this.view() }, except); }
   gone(c) {
     if (!c.open) return; c.open = false; this.conns.delete(c); if (this.watch.delete(c)) this.lobby();
-    const p = c.p; if (p && p.c === c) { p.c = null; p.ready = false; if (c.left || p.pauses >= MAX_PAUSES) this.unseat(p, 'left'); else { p.lostAt = Date.now(); if (this.phase === 'live' || this.phase === 'count') { p.pauses++; this.pause(p); } else this.lobby(); } }
+    const p = c.p; if (p && p.c === c) { p.c = null; p.ready = false; if (c.left || p.pauses >= MAX_PAUSES) this.unseat(p, 'left'); else { p.lostAt = Date.now(); if (this.size > 1) { if (this.running) { p.pauses++; R.park(this.m, p.id); } this.check() || this.lobby(); } else if (this.phase === 'live' || this.phase === 'count') { p.pauses++; this.pause(p); } else this.lobby(); } }
     if (!this.conns.size && !this.people().length) this.shut();
   }
   unseat(p, why) {
-    const run = this.phase === 'live' || this.phase === 'count' || this.phase === 'pause', o = this.other(p); if (run && o) this.finish(o.id, why, p.id); this.seats[p.id - 1] = null; if (this.host === p.id) this.host = o ? o.id : 0;
+    if (this.size > 1) return this.unteam(p, why); const run = this.running, o = this.other(p); if (run && o) this.finish(o.id, why, p.id); this.seats[p.id - 1] = null; if (this.host === p.id) this.host = o ? o.id : 0;
     if (!run || !o) { this.phase = 'lobby'; this.m = null; this.stopBeat(); } if (o) o.ready = false; this.lobby(); this.report(); if (!this.conns.size && !this.people().length) this.shut();
   }
+  /* one less in a team match: the others play on, unless a whole team is gone */
+  unteam(p, why) {
+    const run = this.running, o = this.other(p), last = this.count(p.team) < 2; if (run && last && o) this.finish((R.star(this.m, o.team) || o).id, why, p.id); if (this.m) R.leaveMatch(this.m, p.id);
+    this.seats[p.id - 1] = null; if (this.host === p.id) { const q = this.people(); this.host = (q.find((s) => s.c) || q[0] || { id: 0 }).id; }
+    if (!this.people().length || (run && last && !o)) { this.phase = 'lobby'; this.m = null; this.stopBeat(); } this.check() || this.lobby(); this.report(); if (!this.conns.size && !this.people().length) this.shut();
+  }
   /* nobody left: no timer stays behind, the object can be put to sleep and costs nothing */
-  shut() { this.stopBeat(); clearInterval(this.slow); this.slow = null; this.phase = 'lobby'; this.m = null; this.seats = [null, null]; this.shots.clear(); this.host = 0; this.mode = 'duel'; this.report('/release'); this.code = ''; }
+  shut() { this.wait(0); this.stopBeat(); clearInterval(this.slow); this.slow = null; this.phase = 'lobby'; this.m = null; this.seats = Array(SEATS).fill(null); this.shots.clear(); this.host = 0; this.mode = 'duel'; this.size = 1; this.report('/release'); this.code = ''; }
   sweep() {
     const now = Date.now(); for (const c of [...this.conns]) { if (now - c.seen > SILENT_MS) this.close(c, 4008, 'silent'); else if (!c.hello && now - c.born > 5000) this.close(c, 4005, 'no hello'); }
-    for (const p of this.people()) { if (p.lostAt && now - p.lostAt > BACK_MS) this.unseat(p, 'left'); else if (p.away && this.phase === 'live' && now - p.awayAt > AWAY_MS) { const o = this.other(p); if (o) this.finish(o.id, 'away', p.id); } }
+    for (const p of this.people()) { if (p.lostAt && now - p.lostAt > BACK_MS) this.unseat(p, 'left'); else if (p.away && this.phase === 'live' && now - p.awayAt > AWAY_MS) { if (this.size > 1) { if (p.c) { p.c.left = true; this.close(p.c, 4004, 'idle'); } continue; } const o = this.other(p); if (o) this.finish(o.id, 'away', p.id); } }
     if (this.phase !== 'live' && this.phase !== 'count' && now - this.busyAt > IDLE_MS) for (const c of [...this.conns]) { c.left = true; this.close(c, 4004, 'idle'); }
     if (this.conns.size && now - this.renewed > RENEW_MS) this.report(); if (!this.conns.size && !this.people().length && this.slow) this.shut();
   }
@@ -142,25 +164,28 @@ export class Duel {
       case 'fx': { if (typeof m.k !== 'string' || !/^[a-z]{2,12}$/.test(m.k) || !Array.isArray(m.a) || m.a.length > 6 || !m.a.every(fin)) return junk(); return this.all({ t: 'fx', id: p.id, k: m.k, a: m.a }, c); }
       case 'out': if (this.phase === 'live') { this.advance(); R.fall(this.m, p.id); this.tell(); } return;
       case 'away': p.away = !!m.v; p.awayAt = now; this.all({ t: 'away', id: p.id, v: p.away }); return;
-      case 'forfeit': { const o = this.other(p); if (this.m && o && ['live', 'count', 'pause'].includes(this.phase)) this.finish(o.id, 'forfeit', p.id); return; }
-      case 'ready': this.busyAt = now; if (this.phase !== 'lobby' && this.phase !== 'end') return; p.ready = !!m.v; this.lobby(); if (this.people().length === 2 && this.people().every((s) => s.ready && s.c)) this.begin(); return;
+      case 'forfeit': { if (this.size > 1) return; /* he leaves, his team plays on */ const o = this.other(p); if (this.m && o && ['live', 'count', 'pause'].includes(this.phase)) this.finish(o.id, 'forfeit', p.id); return; }
+      case 'ready': this.busyAt = now; if (this.phase !== 'lobby' && this.phase !== 'end') return; p.ready = !!m.v; this.check() || this.lobby(); return;
       case 'opts': {
         this.busyAt = now; if (this.phase !== 'lobby' && this.phase !== 'end') return; let ch = false;
-        if (p.id === this.host) { if ((m.mode === 'duel' || m.mode === 'trick') && m.mode !== this.mode) { this.mode = m.mode; ch = true; } if (typeof m.pub === 'boolean') this.pub = m.pub; }
+        if (p.id === this.host) { if ((m.mode === 'duel' || m.mode === 'trick') && m.mode !== this.mode) { this.mode = m.mode; ch = true; } if (typeof m.pub === 'boolean') this.pub = m.pub; if (m.size !== undefined) { const z = sizeOf(m.size); if (z !== this.size && this.people().length <= z * 2) { this.size = z; ch = true; for (const t of [0, 1]) while (this.count(t) > z) this.people().filter((s) => s.team === t).pop().team = 1 - t; } } }
+        if ((m.team === 0 || m.team === 1) && m.team !== p.team) { if (this.count(m.team) < this.size) p.team = m.team; else if (this.size === 1) { const o = this.other(p); p.team = m.team; if (o) o.team = 1 - m.team; } }
         if (m.kind === 'hands' || m.kind === 'link') { if (p.kind !== m.kind) ch = true; p.kind = m.kind; } if (typeof m.assist === 'boolean') { if (p.assist !== m.assist) ch = true; p.assist = m.assist; } if (typeof m.name === 'string' && p.name !== ZNAME) { const n = cleanName(m.name); if (!likeZach(n)) p.name = n; }
         /* the other one agreed to something else: ask again */
-        if (ch) for (const s of this.people()) s.ready = false; this.lobby(); this.report(); return;
+        if (ch) for (const s of this.people()) if (this.size === 1 || m.mode || m.size) s.ready = false; this.check() || this.lobby(); this.report(); return;
       }
       default: junk();
     }
   }
 
   /* ================================================ the match */
-  startBeat() { this.last = Date.now(); if (!this.beat) this.beat = setInterval(() => { try { this.advance(); this.tell(); for (const p of this.people()) this.drain(p); } catch (x) { console.error('duel beat', x && x.stack); } }, TICK_MS); }
-  stopBeat() { clearInterval(this.beat); this.beat = null; }
+  startBeat() { this.last = Date.now(); if (!this.bus && this.size > 1) this.bus = setInterval(() => this.flush(), 30); if (!this.beat) this.beat = setInterval(() => { try { this.advance(); this.tell(); for (const p of this.people()) this.drain(p); } catch (x) { console.error('duel beat', x && x.stack); } }, TICK_MS); }
+  stopBeat() { clearInterval(this.beat); this.beat = null; clearInterval(this.bus); this.bus = null; this.batch.length = 0; }
+  /* with many players all positions of the last 30 ms travel in one message: ten people would otherwise get 270 a second each */
+  flush() { const L = this.batch; if (!L.length) return; const b = new Uint8Array(L.length * STATE_BYTES); L.forEach((s, i) => b.set(new Uint8Array(s), i * STATE_BYTES)); L.length = 0; this.all(b.buffer); }
   begin() {
-    const s = new Uint32Array(1); crypto.getRandomValues(s); for (const p of this.people()) { p.ready = false; p.pauses = 0; } this.shots.clear();
-    this.m = R.newMatch(this.mode, this.people().map((p) => ({ id: p.id, name: p.name, kind: p.kind })), s[0]); this.phase = 'count'; this.goAt = this.now() + R.COUNTDOWN * 1000; this.tell(); this.all({ t: 'count', goAt: this.goAt, match: this.match() }); this.lobby(); this.report(); this.startBeat();
+    const s = new Uint32Array(1); crypto.getRandomValues(s); for (const p of this.people()) if (!p.c) { this.seats[p.id - 1] = null; if (this.host === p.id) this.host = this.people().find((q) => q.c).id; } for (const p of this.people()) { p.ready = false; p.pauses = 0; } this.shots.clear();
+    this.m = R.newMatch(this.mode, this.people().map((p) => ({ id: p.id, name: p.name, kind: p.kind, team: p.team })), s[0], Math.max(this.count(0), this.count(1))); this.phase = 'count'; this.goAt = this.now() + R.COUNTDOWN * 1000; this.tell(); this.all({ t: 'count', goAt: this.goAt, match: this.match() }); this.lobby(); this.report(); this.startBeat();
   }
   /* moves the match clock to now */
   advance() {
@@ -173,16 +198,16 @@ export class Duel {
     const m = this.m; if (!m) return; for (const e of R.takeEvents(m)) {
       if (e.e === 'spawn') { const p = this.seat(e.id); if (!p) continue; p.epoch = (p.epoch + 1) & 255; p.hist.clear(); p.outAt = 0; p.bad = 0; p.spawn = { t: 'spawn', id: e.id, p: e.p, h: e.h, epoch: p.epoch, hp: 100, shield: R.SHIELD }; this.all(p.spawn); }
       else if (e.e === 'go') { this.phase = 'live'; this.all({ t: 'start', match: this.match() }); }
-      else if (e.e === 'fall') { const p = this.seat(e.id); if (p) p.outAt = this.now(); this.all({ t: 'fall', id: e.id, by: e.by || 0, back: this.now() + R.RESPAWN * 1000, sc: this.sc() }); }
+      else if (e.e === 'fall') { const p = this.seat(e.id); if (p) p.outAt = this.now(); this.all({ t: 'fall', id: e.id, by: e.by || 0, back: this.now() + R.RESPAWN * 1000, ts: this.ts(), sc: this.sc() }); }
       else if (e.e === 'sudden') this.all({ t: 'sudden', match: this.match() });
       else if (e.e === 'over') this.over(e);
     }
     /* health coming back, five times a second at most */
     const now = Date.now(); if (now - this.hpAt > 200) { this.hpAt = now; for (const s of m.players) { const h = Math.round(s.hp); if (s.alive && s.sent !== undefined && h > s.sent) this.all({ t: 'hp', id: s.id, hp: h }); s.sent = h; } }
   }
-  over(e, extra = {}) { this.stopBeat(); this.phase = 'end'; const w = e.winner && this.seat(e.winner); if (w) w.wins++; this.busyAt = Date.now(); for (const p of this.people()) p.ready = false; this.all({ t: 'end', winner: e.winner || 0, draw: !!e.draw, why: e.why, ...extra, sc: this.sc(), final: this.m.final, wins: this.people().map((p) => [p.id, p.wins]) }); this.lobby(); this.report(); }
+  over(e, extra = {}) { this.stopBeat(); this.phase = 'end'; if (this.m.winTeam >= 0) for (const p of this.people()) if (p.team === this.m.winTeam) p.wins++; this.busyAt = Date.now(); for (const p of this.people()) p.ready = false; this.all({ t: 'end', winner: e.winner || 0, team: this.m.winTeam, ts: this.ts(), draw: !!e.draw, why: e.why, ...extra, sc: this.sc(), final: this.m.final, wins: this.people().map((p) => [p.id, p.wins]) }); this.lobby(); this.report(); }
   /* the match ends for a reason outside the rules: somebody left, gave up or fell asleep */
-  finish(winner, why, who) { const m = this.m; if (!m || m.phase === 'over') return; m.phase = 'over'; m.winner = winner; R.takeEvents(m); this.over({ winner, why }, { who }); }
+  finish(winner, why, who) { const m = this.m; if (!m || m.phase === 'over') return; m.phase = 'over'; m.winner = winner; m.winTeam = R.playerOf(m, winner)?.team ?? -1; R.takeEvents(m); this.over({ winner, why }, { who }); }
   pause(p) { this.advance(); this.tell(); if (this.phase !== 'live' && this.phase !== 'count') return this.lobby(); this.phase = 'pause'; this.stopBeat(); for (const s of this.people()) s.q.length = 0; this.all({ t: 'pause', id: p.id, ms: BACK_MS }); this.lobby(); }
   /* everybody is back: both start from a fresh place after a short countdown, the score stays */
   resume() {
@@ -197,7 +222,7 @@ export class Duel {
       /* one odd sample is dropped; a few in a row and the player is put back */
       if (now - p.badAt > 1500) p.bad = 0; p.badAt = now; if (++p.bad < 4) return; p.bad = 0; const l = p.hist.last, at = l ? l.p : p.spawn.p; p.epoch = (p.epoch + 1) & 255; p.hist.clear(); this.all({ t: 'corr', id: p.id, p: at, h: l ? l.h : p.spawn.h, epoch: p.epoch, why }); p.spawn = { ...p.spawn, p: at, epoch: p.epoch }; return;
     }
-    if (!p.hist.add(s)) return; new DataView(raw).setUint8(1, p.id); this.all(raw, p.c);
+    if (!p.hist.add(s)) return; new DataView(raw).setUint8(1, p.id); if (this.bus) this.batch.push(raw); else this.all(raw, p.c);
     const a = me.arms; if (s.gun !== a.gun && s.t > p.lastAt && s.t / 1000 > a.ready) R.swapArms(a, s.gun, s.t / 1000 - .034);
     if (p.q.length) this.drain(p); if (s.p[1] < SEA - .3) { this.advance(); R.fall(m, p.id); this.tell(); }
   }
@@ -242,7 +267,7 @@ export class Duel {
   }
   /* what he did in the air, worked out from the positions the server received - not from what the client says */
   tricks(p, at) {
-    const T = new Tricks(), a = p.hist.a, b = { kind: p.kind, p: [0, 0, 0], v: [0, 0, 0], h: 0, ground: true, takeY: 0, takeP: [0, 0, 0], hook: 0, slide: false, hover: false, ev: 0 }; let A = null, e = this.other(p), foe = {};
+    const T = new Tricks(), a = p.hist.a, b = { kind: p.kind, p: [0, 0, 0], v: [0, 0, 0], h: 0, ground: true, takeY: 0, takeP: [0, 0, 0], hook: 0, slide: false, hover: false, ev: 0 }; let A = null, e = this.foes(p).filter((o) => o.hist.last).sort((x, y) => dist(x.hist.last.p, a.length ? a[a.length - 1].p : [0, 0, 0]) - dist(y.hist.last.p, a.length ? a[a.length - 1].p : [0, 0, 0]))[0] || null, foe = {};
     for (const s of a) {
       if (s.t > at + 2) break; b.p = s.p; b.h = s.h; b.v = s.v; if (!s.ground && (!A || A.ground)) { b.takeP = A ? A.p : s.p; b.takeY = b.takeP[1]; } b.ground = s.ground; b.hook = s.grapple ? 2 : 0; b.slide = s.slide; b.hover = s.hover; b.ev = s.wall ? 512 : 0;
       if (A) { const part = (x, y) => (Math.abs(y - x) < 3 ? (y === 0 && Math.abs(x) > .3 ? (Math.abs(x) > 4.5 ? Math.sign(x) * Math.PI * 2 - x : 0) : y - x) : 0), f = e && e.hist.at(s.t, foe); T.feed(b, { dh: turn(A.h, s.h), dt: Math.max(.001, (s.t - A.t) / 1000), scoped: s.scoped, weaponSwap: s.gun !== A.gun, dflip: part(A.flip, s.flip), droll: part(A.roll, s.roll), behind: s.behind, enemy: f ? f.p : null }); } A = s;
@@ -256,7 +281,7 @@ export class Duel {
       const d = M.drones.find((x) => x.id === h.id); if (!d || !d.alive) return no('gone'); const tm = M.t - (this.now() - T) / 1000; for (const off of [0, -.03, .03, -.07, .07]) { const q = R.dronePos(d, tm + off, [0, 0, 0]); r = this.fly(S, { id: d.id, drone: true, p: q, r: d.r + .03 }, h.ms); if (r) { tp = q; break; } }
       if (!r) return no('miss');
     } else {
-      const o = this.seat(h.id); if (!o || o === p) return no('bad'); const you = R.playerOf(M, o.id); if (!you || !you.alive) return no('gone'); const lag = T - h.rt; if (lag < -30 || lag > LAG_MAX + 40) return no('lag');
+      const o = this.seat(h.id); if (!o || o.team === p.team) return no('bad'); const you = R.playerOf(M, o.id); if (!you || !you.alive) return no('gone'); const lag = T - h.rt; if (lag < -30 || lag > LAG_MAX + 40) return no('lag');
       /* the clock goes back to what the shooter had on his screen */
       const b = o.hist.at(h.rt, {}); if (!b || h.rt < o.hist.a[0].t - 60) return no('gone'); const v = Math.hypot(...b.v), tol = Math.min(.6, .16 + v * .035), body = (q) => ({ id: o.id, body: { kind: o.kind, p: q, h: b.h, face: b.face, crouch: b.s.crouch } }), H = b.p.slice(), tryAt = [];
       if (vec(h.tp) && dist(h.tp, H) <= tol) tryAt.push(h.tp);
@@ -270,7 +295,7 @@ export class Duel {
     this.advance(); this.tell(); if (this.phase !== 'live') return no('phase'); S.hits.push(h.id); r.dist = r2(r.dist);
     const res = R.applyHit(M, p.id, r, S.gun, () => judge({ snap: S.snap, hit: r, gun: S.gun, left: S.left, nth: S.hits.length })); if (res.blocked) return no('shield'); if (!res.dmg && !res.out) return no('gone');
     const you = r.kind === 'player' ? R.playerOf(M, r.id) : null; if (you && res.out) this.seat(r.id).outAt = this.now(); const ev = M.ev.find((x) => x.e === 'tagout' && x.id === r.id);
-    this.all({ t: 'tag', n, by: p.id, id: r.id, part: r.part, gun: S.gun, dmg: res.dmg, hp: you ? Math.max(0, Math.round(you.hp)) : 0, out: res.out, score: res.score, tags: res.tags, streak: ev ? ev.streak : 0, first: !!(ev && ev.first), final: !!(ev && ev.final), o: S.o, d: S.d, p: r.p.map(r2), at: S.at, ms: Math.round(r.t * 1000), rt: h.rt, tp: tp.map(r2), th: r2(th), dist: r.dist, walls: r.walls, bounces: r.bounces, back: res.out ? this.now() + (you ? R.RESPAWN : R.DRONE_BACK) * 1000 : 0, sc: this.sc() }); if (you) you.sent = Math.round(you.hp); this.tell();
+    this.all({ t: 'tag', n, by: p.id, id: r.id, part: r.part, gun: S.gun, dmg: res.dmg, hp: you ? Math.max(0, Math.round(you.hp)) : 0, out: res.out, score: res.score, tags: res.tags, streak: ev ? ev.streak : 0, first: !!(ev && ev.first), final: !!(ev && ev.final), o: S.o, d: S.d, p: r.p.map(r2), at: S.at, ms: Math.round(r.t * 1000), rt: h.rt, tp: tp.map(r2), th: r2(th), dist: r.dist, walls: r.walls, bounces: r.bounces, back: res.out ? this.now() + (you ? R.RESPAWN : R.DRONE_BACK) * 1000 : 0, ts: this.ts(), sc: this.sc() }); if (you) you.sent = Math.round(you.hp); this.tell();
   }
   /* flies the bullet again through the real world against one target. The flight time must agree with the claim */
   fly(S, target, ms) { const s = newShot(S.o, S.d, S.gun, S.by); for (let i = 0; i < 200 && !s.dead && s.t * 1000 < ms + 90; i++) { const r = stepShot(s, 1 / 60, [target]); if (r) return r.kind === 'world' || Math.abs(r.t * 1000 - ms) > 90 ? null : r; } return null; }

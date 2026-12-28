@@ -27,18 +27,30 @@ export function tickArms(a, t, dt, scoped) {
 }
 
 // ------------------------------------------------------------------ match
-/** seats = [{id, name, kind}]. phase: 'count' -> 'live' -> ('sudden') -> 'over'. */
-export function newMatch(mode, seats, seed = 1) {
+/* 1v1 is a match between two people as before. With more, points belong to the team: team 0 (blue) and team 1 (orange) */
+export const MAX_TEAM = 5, TEAM_NAMES = ['Blue', 'Orange'];
+export const goalFor = (mode, size) => { const g = (MODES[mode] || MODES.duel).goal; return !g || size < 2 ? g : 5 + size * 5; };
+/** Points of a team, also those of players who have left. */
+export const total = (m, t) => m.players.reduce((n, p) => n + (p.team === t ? p.score : 0), m.gone[t]);
+/** seats = [{id, name, kind, team}]. size = players per team the points goal is made for. phase: 'count' -> 'live' -> ('sudden') -> 'over'. */
+export function newMatch(mode, seats, seed = 1, size = 1) {
   const M = MODES[mode] || MODES.duel;
-  const m = { mode: M.id, phase: 'count', t: 0, count: COUNTDOWN, left: M.time, sudden: 0, rand: rng(seed), players: [], drones: [], winner: null, draw: false, final: null, ev: [], first: true };
+  const m = { mode: M.id, phase: 'count', t: 0, count: COUNTDOWN, left: M.time, sudden: 0, rand: rng(seed), size, goal: goalFor(M.id, size), gone: [0, 0], winTeam: -1, players: [], drones: [], winner: null, draw: false, final: null, ev: [], first: true };
   for (const s of seats) addPlayer(m, s);
   for (let i = 0; i < M.drones && DRONES && DRONES.length; i++) m.drones.push({ id: 'd' + i, drone: true, loop: i % DRONES.length, off: Math.floor(i / DRONES.length) * 0.5 + m.rand() * 0.2, p: [0, 0, 0], r: DRONE_R, alive: true, back: 0 });
-  const a = openingSpawns(m.rand); m.players.forEach((p, i) => spawnPlayer(m, p, a[i % 2])); tickDrones(m); return m;
+  const a = openingSpawns(m.rand); if (m.players.length < 3) m.players.forEach((p) => spawnPlayer(m, p, a[p.team])); else { /* each team around its own place */ const free = new Set(SPAWNS.keys()), near = (t) => [...free].sort((x, y) => d3(SPAWNS[x].p, SPAWNS[a[t]].p) - d3(SPAWNS[y].p, SPAWNS[a[t]].p))[0]; const q = [0, 1].map((t) => m.players.filter((p) => p.team === t)); for (let i = 0; i < Math.max(q[0].length, q[1].length); i++) for (const t of [0, 1]) if (q[t][i]) { const s = near(t) ?? a[t]; free.delete(s); spawnPlayer(m, q[t][i], s); } } tickDrones(m); return m;
 }
 export function addPlayer(m, s) {
-  const p = { id: s.id, name: s.name || '', kind: s.kind || 'hands', tough: s.tough ?? s.kind === 'link', hp: HP, alive: true, score: 0, tagouts: 0, falls: 0, trick: 0, best: 0, bestTags: [], streak: 0, shots: 0, hits: 0, respawn: 0, shield: 0, hurtT: 99, lastBy: '', lastSpawn: -1, spawn: null, arms: newArms() };
+  const p = { id: s.id, team: s.team ?? m.players.length % 2, name: s.name || '', kind: s.kind || 'hands', tough: s.tough ?? s.kind === 'link', hp: HP, alive: true, score: 0, tagouts: 0, falls: 0, trick: 0, best: 0, bestTags: [], streak: 0, shots: 0, hits: 0, respawn: 0, shield: 0, hurtT: 99, lastBy: '', lastSpawn: -1, spawn: null, arms: newArms() };
   m.players.push(p); return p;
 }
+/** Comes into a running match: on the deck a moment later. */
+export function joinMatch(m, s) { const p = addPlayer(m, s); p.alive = false; p.hp = 0; p.respawn = 1; return p; }
+/** Lost the connection: off the deck until back() (nobody gets a point). */
+export function park(m, id) { const p = playerOf(m, id); if (p) { p.alive = false; p.streak = 0; p.respawn = Infinity; } }
+export function back(m, id) { const p = playerOf(m, id); if (p && !p.alive) p.respawn = 1; }
+/** Gone for good, the points stay with the team. */
+export function leaveMatch(m, id) { const i = m.players.findIndex((p) => p.id === id); if (i >= 0) { m.gone[m.players[i].team] += m.players[i].score; m.players.splice(i, 1); } }
 export const playerOf = (m, id) => m.players.find(p => p.id === id) || null;
 const say = (m, e) => { m.ev.push(e); return e; };
 /** Read and empty the events: count, go, spawn, hurt, tagout, fall, drone, sudden, over. */
@@ -59,11 +71,12 @@ export function openingSpawns(rand) {
   const q = openPairs[Math.floor(rand() * Math.min(3, openPairs.length))] || [0, 0]; return rand() < 0.5 ? [q[0], q[1]] : [q[1], q[0]];
 }
 /** Best place to come back: never in the enemy's sight when any such place exists, not close, not the last one again. */
-export function pickSpawn(m, p, enemies) {
+export function pickSpawn(m, p, enemies, mates = []) {
   let best = -1e9, bi = 0;
   for (let i = 0; i < SPAWNS.length; i++) {
     const s = SPAWNS[i].p; let v = m.rand() * 12 - (i === p.lastSpawn ? 15 : 0);
     for (const e of enemies) { if (!e) continue; const d = d3(s, e); v += Math.min(d, 70) - (d < 18 ? 200 : 0); if (sees(e, s)) v -= 500; }
+    for (const e of mates) if (e) { const d = d3(s, e); if (d < 3) v -= 90; else if (d < 35) v += 6; }
     if (v > best) { best = v; bi = i; }
   }
   return bi;
@@ -86,18 +99,20 @@ export function tickMatch(m, dt, where = () => null) {
   if (m.phase === 'count') { const a = Math.ceil(m.count); m.count -= dt; const b = Math.ceil(m.count); if (m.count <= 0) { m.phase = 'live'; m.count = 0; for (const p of m.players) p.shield = SHIELD; say(m, { e: 'go' }); } else if (b !== a) say(m, { e: 'count', n: b }); return m; }
   m.t += dt; tickDrones(m);
   for (const p of m.players) {
-    if (!p.alive) { p.respawn -= dt; if (p.respawn <= 0) spawnPlayer(m, p, pickSpawn(m, p, m.players.filter(o => o !== p && o.alive).map(o => (o.fresh === m.t ? o.spawn.p : where(o.id))))); continue; }
+    if (!p.alive) { p.respawn -= dt; if (p.respawn <= 0) { const at = (foe) => m.players.filter(o => o !== p && o.alive && (o.team !== p.team) === foe).map(o => (o.fresh === m.t ? o.spawn.p : where(o.id))); spawnPlayer(m, p, pickSpawn(m, p, at(true), at(false))); } continue; }
     if (p.shield > 0) p.shield = Math.max(0, p.shield - dt);
     p.hurtT += dt; if (p.hp < HP && p.hurtT > REGEN_WAIT) p.hp = Math.min(HP, p.hp + REGEN * dt);
   }
   if (m.phase === 'live' && m.left !== Infinity) {
     m.left -= dt;
-    if (m.left <= 0) { m.left = 0; const r = lead(m); if (m.players.length < 2 || r) finish(m, r || m.players[0], 'time'); else { m.phase = 'sudden'; m.sudden = SUDDEN; say(m, { e: 'sudden' }); } }
-  } else if (m.phase === 'sudden') { m.sudden -= dt; if (m.sudden <= 0) { const [a, b] = m.players; finish(m, a.trick === b.trick ? null : a.trick > b.trick ? a : b, 'time'); } }
+    if (m.left <= 0) { m.left = 0; const r = lead(m); if (m.players.length < 2 || r >= 0) finish(m, r < 0 ? m.players[0] : star(m, r), 'time'); else { m.phase = 'sudden'; m.sudden = SUDDEN; say(m, { e: 'sudden' }); } }
+  } else if (m.phase === 'sudden') { m.sudden -= dt; if (m.sudden <= 0) { const s = [0, 1].map((t) => m.players.reduce((n, p) => n + (p.team === t ? p.trick : 0), 0)); finish(m, s[0] === s[1] ? null : star(m, s[0] > s[1] ? 0 : 1), 'time'); } }
   return m;
 }
-const lead = m => { const [a, b] = m.players; return !b || a.score === b.score ? null : a.score > b.score ? a : b; };
-function finish(m, w, why) { m.phase = 'over'; m.winner = w ? w.id : null; m.draw = !w; say(m, { e: 'over', winner: m.winner, draw: m.draw, why }); }
+const lead = m => { const a = total(m, 0), b = total(m, 1); return a === b ? -1 : a > b ? 0 : 1; };
+/** The best player of a team: his id stands for the win. */
+export const star = (m, t) => m.players.filter((p) => p.team === t).sort((a, b) => b.score - a.score || b.trick - a.trick)[0] || null;
+function finish(m, w, why) { m.phase = 'over'; m.winner = w ? w.id : null; m.winTeam = w ? w.team : -1; m.draw = !w; say(m, { e: 'over', winner: m.winner, team: m.winTeam, draw: m.draw, why }); }
 
 export const canPlay = (m, p) => (m.phase === 'live' || m.phase === 'sudden') && p.alive;
 /** Call when a player fires: ends the spawn shield, counts the shot. */
@@ -112,7 +127,7 @@ export function applyHit(m, by, hit, gun, trick = null) {
     const d = m.drones.find(x => x.id === hit.id); if (!d || !d.alive) return res; d.alive = false; d.back = m.t + DRONE_BACK; a.hits++; res.out = true; score(m, a, trick, res, hit, gun);
     say(m, { e: 'drone', by, id: d.id, p: hit.p, score: res.score, tags: res.tags }); return res;
   }
-  if (hit.kind !== 'player') return res; const b = playerOf(m, hit.id); if (!b || !b.alive || b === a) return res; if (b.shield > 0) { res.blocked = true; return res; }
+  if (hit.kind !== 'player') return res; const b = playerOf(m, hit.id); if (!b || !b.alive || b === a || b.team === a.team) return res; if (b.shield > 0) { res.blocked = true; return res; }
   a.hits++; res.dmg = damage(gun, hit.part, hit.power); if (a.tough && !b.tough) res.dmg = Math.max(res.dmg, HP); else if (b.tough && !a.tough) res.dmg = Math.min(res.dmg, hit.part === 'head' ? TOUGH.head : TOUGH.body); b.hp -= res.dmg; b.hurtT = 0; b.lastBy = by;
   if (b.hp > 0) { say(m, { e: 'hurt', by, id: b.id, dmg: res.dmg, hp: b.hp, part: hit.part, p: hit.p }); return res; }
   res.out = true; down(m, b); a.tagouts++; a.streak++; score(m, a, trick, res, hit, gun);
@@ -125,14 +140,14 @@ function score(m, a, trick, res, hit, gun) {
   if (MODES[m.mode].points === 'trick') a.score = a.trick; else if (hit.kind === 'player') a.score++;
 }
 function down(m, b) { b.hp = 0; b.alive = false; b.streak = 0; b.respawn = RESPAWN; }
-function checkGoal(m, a, e) { const g = MODES[m.mode].goal; if (m.phase === 'sudden' || (g && a.score >= g)) { if (e) e.final = true; finish(m, a, m.phase === 'sudden' ? 'sudden' : 'goal'); } }
+function checkGoal(m, a, e) { const g = m.goal; if (m.phase === 'sudden' || (g && total(m, a.team) >= g)) { if (e) e.final = true; finish(m, a, m.phase === 'sudden' ? 'sudden' : 'goal'); } }
 /** A player fell into the sea: out, minus one (never below zero). Whoever hurt him in the last 4 s gets the tag-out. */
 export function fall(m, id) {
   const p = playerOf(m, id); if (!p || !p.alive || (m.phase !== 'live' && m.phase !== 'sudden')) return; const by = p.lastBy && p.hurtT < 4 ? playerOf(m, p.lastBy) : null; down(m, p); p.falls++;
   const trick = MODES[m.mode].points === 'trick';
   if (by) { by.tagouts++; by.trick += 100; by.score = trick ? by.trick : by.score + 1; } else if (trick) { p.trick = Math.max(0, p.trick - FALL_POINTS); p.score = p.trick; } else p.score = Math.max(0, p.score - 1);
   say(m, { e: 'fall', id, by: by ? by.id : '' });
-  if (m.phase === 'sudden') { const o = by || m.players.find(x => x !== p); if (o) finish(m, o, 'sudden'); } else if (by) checkGoal(m, by, null);
+  if (m.phase === 'sudden') { const o = by || star(m, 1 - p.team); if (o) finish(m, o, 'sudden'); } else if (by) checkGoal(m, by, null);
 }
 /** Small copy for the network or the score board. */
 export const board = m => ({ mode: m.mode, phase: m.phase, t: m.t, left: m.left === Infinity ? -1 : m.left, winner: m.winner, draw: m.draw, players: m.players.map(p => ({ id: p.id, name: p.name, kind: p.kind, hp: Math.round(p.hp), alive: p.alive, score: p.score, tagouts: p.tagouts, falls: p.falls, trick: p.trick, best: p.best, bestTags: p.bestTags, shots: p.shots, hits: p.hits })) });
