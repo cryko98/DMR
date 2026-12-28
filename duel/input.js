@@ -38,7 +38,7 @@ const DEFAULTS = {
   /* hands */ mSens: 1, mScope: 1, mInvert: false, holdScope: true, holdCrouch: true, mReload: true,
   keys: { fwd: 'kKeyW', back: 'kKeyS', left: 'kKeyA', right: 'kKeyD', jump: 'kSpace', crouch: 'kKeyC', sprint: 'kShiftLeft', reload: 'kKeyR', grapple: 'kKeyE', dash: 'kKeyX', gun1: 'kDigit1', gun2: 'kDigit2', gun3: 'kDigit3', inspect: 'kKeyF', taunt: 'kKeyT', score: 'kTab' },
   /* touch */ tSens: 1, tScope: .7, tAssist: .5,
-  /* picture and sound, used by main.js */ fov: 62, tier: 'auto', vol: .8, volUi: .6, volWorld: .8, minimap: false, shake: true, name: '',
+  /* picture and sound, used by main.js */ fov: 62, tier: 'auto', vol: .8, volUi: .6, volWorld: .8, minimap: false, shake: true, name: '', nameB: 'Billy', /* Billy's own name, so that the two never mix */
 };
 const RANGE = { sens: [.2, 4], smooth: [0, 1], dead: [0, .4], scopeSens: [.2, 3], assist: [0, 1], dwellT: [.4, 2], mSens: [.1, 5], mScope: [.2, 2], tSens: [.3, 3], tScope: [.2, 1.5], tAssist: [0, 1], fov: [50, 80], vol: [0, 1], volUi: [0, 1], volWorld: [0, 1] };
 const fresh = () => JSON.parse(JSON.stringify(DEFAULTS));

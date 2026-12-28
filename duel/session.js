@@ -11,12 +11,12 @@ import * as Q from './rules.js';
 import { Tricks, judge } from './tricks.js';
 import { Bot } from './bots.js';
 
-export const entity = (id, name, kind, team = 0) => ({ id, team, name, kind, body: P.newBody(kind), arms: Q.newArms(), trk: new Tricks(), tape: new Q.Tape(6), alive: false, hp: 100, score: 0, tagouts: 0, flip: 0, roll: 0, trick: '', trickK: 0, scoped: false, behind: false, sprint: false, lastH: 0, stepD: 0, fireT: 9 });
+export const entity = (id, name, kind, team = 0, chair = 'zach', bot = false) => ({ id, team, name, kind, chair /* 'zach' | 'billy': which wheelchair a Mind sits in */, bot, body: P.newBody(kind), arms: Q.newArms(), trk: new Tricks(), tape: new Q.Tape(6), alive: false, hp: 100, score: 0, tagouts: 0, flip: 0, roll: 0, trick: '', trickK: 0, scoped: false, behind: false, sprint: false, lastH: 0, stepD: 0, fireT: 9 });
 
 export class LocalGame {
-  constructor({ mode, level, name, kind }, onEvent) {
+  constructor({ mode, level, name, kind, chair }, onEvent) {
     this.online = false; this.say = onEvent; this.mode = level === 'range' ? 'practice' : mode; this.level = level; this.t = 0; const foeKind = kind === 'link' ? 'hands' : 'link', seats = [{ id: 'me', name, kind }]; if (level !== 'range') seats.push({ id: 'bot', name: `${level[0].toUpperCase()}${level.slice(1)} bot`, kind: foeKind, tough: false });
-    this.m = Q.newMatch(this.mode, seats, (Math.random() * 1e9) | 0); this.me = entity('me', name, kind); this.foe = seats[1] ? entity('bot', seats[1].name, foeKind, 1) : null; this.rand = P.rng((Math.random() * 1e9) | 0);
+    this.m = Q.newMatch(this.mode, seats, (Math.random() * 1e9) | 0); this.me = entity('me', name, kind, 0, chair); this.foe = seats[1] ? entity('bot', seats[1].name, foeKind, 1) : null; this.rand = P.rng((Math.random() * 1e9) | 0);
     this.all = this.foe ? [this.me, this.foe] : [this.me]; for (const e of this.all) e.arms = Q.playerOf(this.m, e.id).arms; if (this.foe) { this.bot = new Bot(level, (Math.random() * 1e6) | 0); this.bot.tricky = this.mode !== 'duel'; } this.sync();
   }
   clock() { return this.t; }
@@ -43,7 +43,7 @@ export class LocalGame {
 
 export class OnlineGame {
   constructor(net, onEvent) {
-    this.online = true; this.net = net; this.say = onEvent; this.off = []; const S = net.self; this.watch = net.spectator; this.me = entity(this.watch ? -5 : net.id, S?.name || '', S?.kind || 'hands', S?.team || 0); const list = net.players; this.foe = null; this.all = [this.me]; this.over = null; this.lastCount = 9; this.drones = [];
+    this.online = true; this.net = net; this.say = onEvent; this.off = []; const S = net.self; this.watch = net.spectator; this.me = entity(this.watch ? -5 : net.id, S?.name || '', S?.kind || 'hands', S?.team || 0, S?.chair); const list = net.players; this.foe = null; this.all = [this.me]; this.over = null; this.lastCount = 9; this.drones = [];
     if (this.watch) { this.all = list.map((p) => this.make(p)); this.seen = this.all[0] || null; } else for (const p of list) if (p.id !== net.id) this.all.push(this.make(p)); this.pick();
     const on = (n, f) => this.off.push(net.on(n, f)); on('room', () => this.people());
     on('start', (m) => { this.setDrones(); this.say({ e: 'go' }); }); on('count', () => { this.over = null; this.lastCount = 9; this.setDrones(); }); on('resume', () => { this.lastCount = 9; this.say({ e: 'resume' }); }); on('pause', (m) => this.say({ e: 'pause', ms: m.ms }));
@@ -55,14 +55,16 @@ export class OnlineGame {
     on('end', (m) => { this.over = m; this.say({ e: 'over', winner: this.k(m.winner), team: m.team, draw: m.draw, why: m.why, final: m.final }); }); this.setDrones(); this.sync();
   }
   /* somebody who may already be on the deck */
-  make(p) { const e = entity(p.id, p.name, p.kind, p.team || 0); e.alive = p.alive !== false && p.on !== false && this.net.phase !== 'count'; e.hp = p.hp ?? 100; return e; }
+  make(p) { const e = entity(p.id, p.name, p.kind, p.team || 0, p.chair, !!p.bot); e.alive = p.alive !== false && p.on !== false && this.net.phase !== 'count'; e.hp = p.hp ?? 100; return e; }
   get teams() { return this.net.size > 1; } get myTeam() { return this.watch ? 0 : this.me.team; } get foes() { return this.all.filter((e) => e.team !== this.myTeam); } get mates() { return this.all.filter((e) => e !== this.me && e.team === this.myTeam); } total(t) { return this.net.ts[t] || 0; }
   /* the enemy the rest of the game looks at: the nearest one on the deck */
   pick() { const F = this.foes, a = this.watch ? null : this.me.body.p; let b = null, bd = 1e9; for (const e of F) { const d = (e.alive ? 0 : 1e4) + (a ? Math.hypot(e.body.p[0] - a[0], e.body.p[1] - a[1], e.body.p[2] - a[2]) : 0); if (d < bd) { bd = d; b = e; } } this.foe = b; }
   /* a team match goes on while people come, lose the connection and leave */
   people() {
-    if (!this.teams || this.over || !['live', 'count'].includes(this.net.phase)) return; const L = this.net.players; for (const p of L) { if (p.id === this.net.id && !this.watch) { this.me.team = p.team; continue; } const e = this.by(p.id); if (!e) { const n = this.make(p); this.all.push(n); this.say({ e: 'join', id: n.id }); } else if (p.on === false && e.alive) { e.alive = false; e.back = 0; this.say({ e: 'lost', id: e.id }); } }
-    for (const e of [...this.all]) if ((e !== this.me || this.watch) && !L.some((p) => p.id === e.id)) { this.all.splice(this.all.indexOf(e), 1); this.say({ e: 'left', id: e.id, who: e }); } this.pick();
+    if (!this.teams || this.over || !['live', 'count'].includes(this.net.phase)) return; const L = this.net.players, bye = (e) => { this.all.splice(this.all.indexOf(e), 1); this.say({ e: 'left', id: e.id, who: e }); };
+    /* the same seat, but somebody else: a person took over from a bot, or a bot from a person */ for (const p of L) { const e = this.by(p.id); if (e && (e !== this.me || this.watch) && (e.bot !== !!p.bot || e.kind !== p.kind || e.chair !== (p.chair || 'zach'))) bye(e); }
+    for (const p of L) { if (p.id === this.net.id && !this.watch) { this.me.team = p.team; continue; } const e = this.by(p.id); if (!e) { const n = this.make(p); this.all.push(n); this.say({ e: 'join', id: n.id }); } else if (p.on === false && e.alive) { e.alive = false; e.back = 0; this.say({ e: 'lost', id: e.id }); } }
+    for (const e of [...this.all]) if ((e !== this.me || this.watch) && !L.some((p) => p.id === e.id)) bye(e); this.pick();
   }
   k(id) { return id === this.me.id ? 'me' : id; } by(id) { return this.all.find((e) => e.id === id); }
   setDrones() { this.drones = (this.net.match?.drones || []).map((d) => ({ ...d, drone: true, p: [0, 0, 0], r: Q.DRONE_R, back: 0 })); }

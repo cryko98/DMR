@@ -104,10 +104,10 @@ const FINAL = { 4001: 'full', 4003: 'busy', 4002: 'too fast', 4004: 'idle', 4005
 export const BACK_MS = 20000, SEND_MS = 1000 / 30;
 
 export class Net {
-  /* opt (tests only): {url, socket(url) -> WebSocket, now()} */
+  /* opt: {quiet} = one of several players of this page (a bot): leaves the stored seat and the tab alone. Tests only: {url, socket(url) -> WebSocket, now()} */
   constructor(opt = {}) { this.o = opt; this.fns = new Map(); this.wall = opt.now || (() => performance.now()); this.reset(); }
   reset() {
-    this.ws = null; this.status = 'off'; this.code = ''; this.id = -1; this.spectator = false; this.players = []; this.watchers = 0; this.phase = 'lobby'; this.opts = null; this.match = null; this.pub = false; this.size = 1; this.startAt = 0; this.ts = [0, 0]; this.ping = 0; this.jitter = 0;
+    this.ws = null; this.status = 'off'; this.code = ''; this.id = -1; this.spectator = false; this.players = []; this.watchers = 0; this.phase = 'lobby'; this.opts = null; this.match = null; this.pub = false; this.size = 1; this.fill = false; this.level = 'pro'; this.runner = 0; this.startAt = 0; this.ts = [0, 0]; this.ping = 0; this.jitter = 0;
     this.off = 0; this.offGoal = null; this.syncs = []; this.rem = new Map(); this.epoch = 0; this.seq = 0; this.n = 0; this.lastSend = -1e9; this.lastState = null; this.me = null; this.token = ''; this.lostAt = 0; this.tries = 0; this.shots = new Map(); clearInterval(this.beat); clearTimeout(this.again); if (this.late) this.late.forEach(clearTimeout); this.late = new Set();
   }
   /* events: status, room, count, start, pause, resume, spawn, corr, shot, tag, deny, fall, sudden, hp, fx, end, away, ping, error, closed */
@@ -122,10 +122,11 @@ export class Net {
   time() { return this.wall() + this.off; }
 
   /* resolves with the welcome message, rejects with Error(reason): full, busy, failed, old version */
-  join(code, me = {}) {
-    this.leave(true); this.code = cleanCode(code); this.me = { name: String(me.name || '').slice(0, 24), kind: me.kind === 'link' ? 'link' : 'hands', assist: me.assist === undefined ? me.kind === 'link' : !!me.assist, watch: !!me.watch, size: clamp(me.size | 0, 1, 5), acct: String(me.account || '').slice(0, 64) };
-    if (this.code.length !== 4) return Promise.reject(new Error('bad code')); try { this.token = (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('duel:' + this.code)) || ''; } catch (e) { /* private mode */ }
-    this.watchTab(); return new Promise((ok, no) => { this.wait = { ok, no }; this.setStatus('connecting'); this.open(); });
+  /* tok: only for a quiet one, the seat it takes over */
+  join(code, me = {}, tok = '') {
+    this.leave(true); this.code = cleanCode(code); this.me = { name: String(me.name || '').slice(0, 24), kind: me.kind === 'link' ? 'link' : 'hands', chair: me.chair === 'billy' ? 'billy' : 'zach', assist: me.assist === undefined ? me.kind === 'link' : !!me.assist, watch: !!me.watch, size: clamp(me.size | 0, 1, 5), acct: String(me.account || '').slice(0, 64), ...(me.bot ? { bot: true, own: me.own } : {}) };
+    if (this.code.length !== 4) return Promise.reject(new Error('bad code')); if (this.o.quiet) this.token = tok; else try { this.token = (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('duel:' + this.code)) || ''; } catch (e) { /* private mode */ }
+    if (!this.o.quiet) this.watchTab(); return new Promise((ok, no) => { this.wait = { ok, no }; this.setStatus('connecting'); this.open(); });
   }
   async quick(me = {}, tries = 2) {
     let code = ''; try { const r = await fetch(this.server.replace(/^ws/, 'http') + '/duel/quick?size=' + clamp(me.size | 0, 1, 5), { cache: 'no-store', ...(this.o.fetch || {}) }); if (r.status === 503) throw new Error('busy'); code = (await r.json()).code; } catch (e) { throw new Error(e.message === 'busy' ? 'busy' : 'failed'); }
@@ -142,7 +143,7 @@ export class Net {
   later(f, ms) { const h = setTimeout(() => { this.late.delete(h); f(); }, ms); this.late.add(h); return h; }
   send(o) { const w = this.ws; if (!w || w.readyState !== 1) return false; w.send(typeof o === 'string' || o instanceof ArrayBuffer ? o : JSON.stringify(o)); return true; }
   leave(quiet) { const w = this.ws, was = this.status !== 'off'; if (w) { this.ws = null; try { if (w.readyState === 1) w.send('{"t":"leave"}'); w.close(); } catch (e) { /* gone */ } } this.forget(); this.reset(); if (was && !quiet) { this.setStatus('off'); this.emit('closed', 'left'); } }
-  forget() { try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem('duel:' + this.code); } catch (e) { /* private mode */ } }
+  forget() { if (!this.o.quiet) try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem('duel:' + this.code); } catch (e) { /* private mode */ } }
   closed(ws, e) {
     if (ws && this.ws !== ws) return; this.ws = null; clearInterval(this.beat); const why = FINAL[e.code], now = this.wall(); const seated = this.token && this.id >= 0 && !this.wait;
     if (!why && seated && (!this.lostAt || now - this.lostAt < BACK_MS)) { if (!this.lostAt) { this.lostAt = now; this.tries = 0; } this.setStatus('reconnecting', Math.max(0, BACK_MS - (now - this.lostAt))); this.again = setTimeout(() => this.open(), Math.min(2000, 250 * 2 ** this.tries++)); return; }
@@ -194,8 +195,8 @@ export class Net {
   sendFx(k, a = []) { this.send({ t: 'fx', k, a: a.slice(0, 6).map(r3) }); }
   ready(v = true) { this.send({ t: 'ready', v: !!v }); }
   rematch(v = true) { this.ready(v); }
-  /* {mode, pub, size} (first player only), {name, kind, assist, team} (yourself) */
-  options(o) { if (o.kind || o.assist !== undefined || o.name) for (const k of ['kind', 'assist', 'name']) if (o[k] !== undefined && this.me) this.me[k] = o[k]; this.send({ t: 'opts', ...o }); }
+  /* {mode, pub, size, fill, level} (first player only; fill = bots in every empty seat), {name, kind, chair, assist, team} (yourself) */
+  options(o) { for (const k of ['kind', 'chair', 'assist', 'name']) if (o[k] !== undefined && this.me) this.me[k] = o[k]; this.send({ t: 'opts', ...o }); }
   forfeit() { this.send({ t: 'forfeit' }); }
 
   /* ---- receiving ---- */
@@ -206,8 +207,8 @@ export class Net {
     let m; try { m = JSON.parse(d); } catch (e) { return; } if (!m || typeof m !== 'object') return; if (m.ts) this.ts = m.ts;
     switch (m.t) {
       case 'welcome': {
-        this.id = m.id; this.spectator = !!m.watch; this.token = m.tok || ''; if (this.offGoal === null) this.off = m.now - this.wall(); try { if (this.token && typeof sessionStorage !== 'undefined') sessionStorage.setItem('duel:' + this.code, this.token); } catch (e) { /* private mode */ }
-        const back = !!this.lostAt, ran = this.phase === 'live' || this.phase === 'count' || this.phase === 'pause'; this.lostAt = 0; this.tries = 0; this.rem.clear(); this.room(m); if (m.epoch !== undefined) this.epoch = m.epoch; this.setStatus('on', back ? 'back' : ''); const w = this.wait; this.wait = null; if (w) w.ok(m); for (const s of m.spawns || []) this.spawned(s); /* the server was restarted under a running match: it is gone */ if (back && ran && m.phase === 'lobby') this.emit('end', { t: 'end', winner: 0, draw: true, why: 'restart', sc: [], final: null, wins: [] }); if (typeof document !== 'undefined' && document.hidden) this.send({ t: 'away', v: true }); this.emit('room', this); break;
+        this.id = m.id; this.spectator = !!m.watch; this.token = m.tok || ''; if (this.offGoal === null) this.off = m.now - this.wall(); try { if (this.token && !this.o.quiet && typeof sessionStorage !== 'undefined') sessionStorage.setItem('duel:' + this.code, this.token); } catch (e) { /* private mode */ }
+        const back = !!this.lostAt, ran = this.phase === 'live' || this.phase === 'count' || this.phase === 'pause'; this.lostAt = 0; this.tries = 0; this.rem.clear(); this.room(m); if (m.epoch !== undefined) this.epoch = m.epoch; this.setStatus('on', back ? 'back' : ''); const w = this.wait; this.wait = null; if (w) w.ok(m); for (const s of m.spawns || []) this.spawned(s); /* the server was restarted under a running match: it is gone */ if (back && ran && m.phase === 'lobby') this.emit('end', { t: 'end', winner: 0, draw: true, why: 'restart', sc: [], final: null, wins: [] }); if (!this.o.quiet && typeof document !== 'undefined' && document.hidden) this.send({ t: 'away', v: true }); this.emit('room', this); break;
       }
       case 'room': this.room(m); this.emit('room', this); break;
       case 'count': this.phase = 'count'; this.match = m.match || this.match; this.emit('count', m); break;
@@ -225,7 +226,7 @@ export class Net {
       case 'tag': { const w = m.by !== this.id ? clamp((this.held || 0) - this.wall(), 0, LAG_MAX) : 0, f = () => { const p = this.players.find((x) => x.id === m.id); if (p) { p.hp = m.hp; if (m.out) p.alive = false; } if (m.sc) this.score(m.sc); this.emit('tag', m); }; if (w > 1) this.later(f, w); else f(); break; }
       /* after the last shot has been seen */
       case 'end': { this.phase = 'end'; this.score(m.sc); this.later(() => this.emit('end', m), clamp((this.held || 0) - this.wall(), 0, LAG_MAX) + 1); break; }
-      default: if (/^(deny|fx|away|error)$/.test(m.t)) this.emit(m.t, m);
+      default: if (/^(deny|fx|away|error|bots)$/.test(m.t)) this.emit(m.t, m);
     }
   }
   moved(m) { if (m.id === this.id) { this.epoch = m.epoch; this.lastState = null; } else { const r = this.rem.get(m.id); if (r) { r.track.clear(); r.has = false; r.epoch = -1; } } }
@@ -234,7 +235,7 @@ export class Net {
   matchTime() { return this.match && this.phase === 'live' ? Math.max(0, (this.time() - this.match.t0) / 1000) : this.match ? this.match.t : 0; }
   timeLeft() { const m = this.match; return !m || m.left < 0 ? Infinity : Math.max(0, m.left - (this.matchTime() - m.t)); }
   score(sc) { if (!sc) return; if (sc.ts) this.ts = sc.ts; for (const [id, s] of sc) { const p = this.players.find((x) => x.id === id); if (p) Object.assign(p, s); } }
-  room(m) { this.players = m.players; this.watchers = m.watchers | 0; this.phase = m.phase; this.opts = m.opts; this.host = m.host; this.pub = !!m.pub; this.match = m.match || null; this.size = m.opts?.size || 1; this.startAt = m.startAt || 0; if (m.match?.ts) this.ts = m.match.ts; for (const id of this.rem.keys()) if (!this.players.some((p) => p.id === id)) this.rem.delete(id); }
+  room(m) { this.players = m.players; this.watchers = m.watchers | 0; this.phase = m.phase; this.opts = m.opts; this.host = m.host; this.pub = !!m.pub; this.match = m.match || null; this.size = m.opts?.size || 1; this.fill = !!m.opts?.fill; this.level = m.opts?.level || 'pro'; this.runner = m.runner || 0; this.startAt = m.startAt || 0; if (m.match?.ts) this.ts = m.match.ts; for (const id of this.rem.keys()) if (!this.players.some((p) => p.id === id)) this.rem.delete(id); }
 }
 const r3 = (v) => Math.round(num(v) * 1000) / 1000, r5 = (v) => Math.round(num(v) * 1e5) / 1e5;
 export const net = new Net();

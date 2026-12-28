@@ -27,6 +27,7 @@
   <canvas id="mini" width="170" height="170"></canvas>
   <ul id="feed"></ul>
   <div id="banner"></div>
+  <div id="upHint" hidden>LEFT CLICK = MENU<small>rocket · surge · boost · leave</small></div>
   <div class="h-bottom">
     <div class="bars">
       <div class="bar bar--sh"><i id="bSh"></i><span id="tSh">0</span></div>
@@ -65,7 +66,7 @@
   <div id="keys"></div>
   <div id="ret"><i></i></div>
   <div id="lock" hidden></div>
-  <div id="duel" hidden><span>FINAL DUEL</span><b id="duelName"></b><u><i id="duelHp"></i></u></div>
+  <div id="duel" hidden><span id="duelKind">FINAL DUEL</span><b id="duelName"></b><u><i id="duelHp"></i></u></div>
   <div id="dir"><i></i></div>
   <div id="hurt"></div>
   <div id="stormfx"></div>
@@ -76,66 +77,68 @@
 <section class="pick" id="pick" hidden>
   <a class="ov__back" href="/">← back to $DMR</a>
   <div class="pick__in">
-    <p class="kicker">NEURAL LINK // GAME MODE</p>
     <h1 class="pick__h">PICK YOUR <em>game</em></h1>
-    <p class="pick__sub">Meet everyone on the island, roll through an open Texas city, fight a sniper duel, or play one of three smaller games. All of them work with nothing but a cursor and its clicks.</p>
-    <div class="pick__grid">
-      <a class="pcard pcard--main" href="/island">
+    <section class="pick__sec pick__sec--four" aria-labelledby="pickMulti">
+      <div class="pick__top"><h2 id="pickMulti">Play together</h2><p>Send a friend the link, or let bots fill the empty places.</p><button type="button" class="pick__jump" data-to="pickSolo">Solo games ↓</button></div>
+      <div class="pick__grid">
+      <article class="pcard">
         <span class="pcard__img" style="background-image:url(game/assets/pick-island.jpg)"></span>
-        <span class="pcard__body">
-          <span class="pcard__tag pcard__tag--new">NEW · MAIN GAME · MULTIPLAYER</span>
-          <b>ROLLN <i>Island</i></b>
-          <span class="pcard__txt">One Bahamas island, everyone on it at once. Fish off the pier, order a cocktail, build sand castles, dance, light fireworks and challenge whoever is standing next to you.</span>
-          <span class="pcard__live" id="isleLive" hidden></span>
-          <span class="pcard__go">JOIN THE ISLAND</span>
-        </span>
-      </a>
-      <a class="pcard pcard--main" href="/duel">
+        <h3>ROLLN <i>Island</i></h3>
+        <ul class="pcard__how"><li>Everyone together</li><li>Mini games 1v1</li></ul>
+        <p class="pcard__txt">One Bahamas island with everybody on it. Fish, dance, build sand castles and challenge whoever is standing next to you.</p>
+        <span class="pcard__live" id="isleLive" hidden></span>
+        <div class="pcard__go"><a class="is-main" href="/island">Join the island</a></div>
+      </article>
+      <article class="pcard">
         <span class="pcard__img" style="background-image:url(game/assets/pick-duel.jpg)"></span>
-        <span class="pcard__body">
-          <span class="pcard__tag pcard__tag--new">NEW · 1V1 SNIPER DUEL · ONLINE</span>
-          <b>MIND <i>vs</i> HANDS</b>
-          <span class="pcard__txt">Two snipers on a carrier deck, first to ten. Play as Mind with a cursor and three clicks, or as Hands with mouse and keyboard. Send a friend the link, or practice against bots.</span>
-          <span class="pcard__go">START A DUEL</span>
-        </span>
-      </a>
-      <a class="pcard pcard--main" href="/texas">
-        <span class="pcard__img" style="background-image:url(game/assets/pick-texas.jpg)"></span>
-        <span class="pcard__body">
-          <span class="pcard__tag pcard__tag--new">NEW · OPEN WORLD · STORY</span>
-          <b>GRAND TEXAS <i>Rolln</i></b>
-          <span class="pcard__txt">A whole Texas city, a tuned chair and a robot arm that does the heavy lifting. Take jobs, race at night, build the chair up in the garage and have a cold one at The Rusty Spur. Your progress follows your profile.</span>
-          <span class="pcard__go">ROLL INTO TEXAS</span>
-        </span>
-      </a>
-      <button type="button" class="pcard" id="pickRoyale">
+        <h3>MIND <i>vs</i> HANDS</h3>
+        <ul class="pcard__how"><li>1v1</li><li>Teams up to 5v5</li><li>With bots</li></ul>
+        <p class="pcard__txt">A sniper duel on a carrier deck. Play as Mind with a cursor and three clicks, or as Hands with mouse and keyboard.</p>
+        <div class="pcard__go"><a class="is-main" href="/duel?online=1">Play online</a><a class="is-side" href="/duel">Practice</a></div>
+      </article>
+      <article class="pcard">
         <span class="pcard__img" style="background-image:url(game/assets/pick-royale.jpg)"></span>
-        <span class="pcard__tag">3D BATTLE ROYALE · ONLINE ROOMS</span>
-        <b>LAST MAN <i>Rolln</i></b>
-        <span class="pcard__txt">Drop onto the island, outrun the storm and be the last one rolling. Solo against bots or with up to 10 players in a room.</span>
-        <span class="pcard__go">PLAY</span>
-      </button>
-      <a class="pcard" href="/run">
-        <span class="pcard__img" style="background-image:url(game/assets/pick-run.jpg)"></span>
-        <span class="pcard__tag">ENDLESS ROLL</span>
-        <b>ROLLN <i>Rush</i></b>
-        <span class="pcard__txt">Three lanes through a neon city. Dodge sell walls, hop the FUD, collect $DMR. Three clicks play it all.</span>
-        <span class="pcard__go">PLAY</span>
-      </a>
-      <a class="pcard" href="/kart">
+        <h3>LAST MAN <i>Rolln</i></h3>
+        <ul class="pcard__how"><li>1v1</li><li>One team</li><li>Up to 10 players</li><li>With bots</li></ul>
+        <p class="pcard__txt">Drop onto the island, outrun the storm and be the last one rolling. Against each other, or as one team against the bots.</p>
+        <div class="pcard__go"><a class="is-main" href="/play?game=royale&amp;online=1">Play online</a><button type="button" class="is-side" id="pickRoyale">Play solo</button></div>
+      </article>
+      <article class="pcard">
         <span class="pcard__img" style="background-image:url(game/assets/pick-kart.jpg)"></span>
-        <span class="pcard__tag pcard__tag--new">NEW · KART RACE</span>
-        <b>ROLLN <i>GP</i></b>
-        <span class="pcard__txt">Three laps against seven karts. Item boxes, boost pads and drifting. Steer with the cursor alone or with three clicks.</span>
-        <span class="pcard__go">PLAY</span>
-      </a>
-    </div>
+        <h3>ROLLN <i>GP</i></h3>
+        <ul class="pcard__how"><li>1v1</li><li>Up to 8 players</li><li>With computer rivals</li></ul>
+        <p class="pcard__txt">Three laps with item boxes, boost pads and rockets. Steer with the cursor alone or with three clicks.</p>
+        <div class="pcard__go"><a class="is-main" href="/kart?online=1">Play online</a><a class="is-side" href="/kart">Play solo</a></div>
+      </article>
+      </div>
+    </section>
+    <section class="pick__sec" aria-labelledby="pickSolo">
+      <div class="pick__top"><h2 id="pickSolo">Play solo</h2><p>Just you and the road.</p><button type="button" class="pick__jump" data-to="pickMulti">Online games ↑</button></div>
+      <div class="pick__grid">
+      <article class="pcard">
+        <span class="pcard__img" style="background-image:url(game/assets/pick-texas.jpg)"></span>
+        <h3>GRAND TEXAS <i>Rolln</i></h3>
+        <ul class="pcard__how"><li>Open world</li><li>Story</li></ul>
+        <p class="pcard__txt">A whole Texas city, a tuned chair and a robot arm that does the heavy lifting. Your progress follows your profile.</p>
+        <div class="pcard__go"><a class="is-main" href="/texas">Roll into Texas</a></div>
+      </article>
+      <article class="pcard">
+        <span class="pcard__img" style="background-image:url(game/assets/pick-run.jpg)"></span>
+        <h3>ROLLN <i>Rush</i></h3>
+        <ul class="pcard__how"><li>Endless run</li><li>High score</li></ul>
+        <p class="pcard__txt">Three lanes through a neon city. Three clicks play it all.</p>
+        <div class="pcard__go"><a class="is-main" href="/run">Play</a></div>
+      </article>
+      </div>
+    </section>
+    <p class="pick__sub">Every game works with nothing but a cursor and its clicks.</p>
   </div>
 </section>
 <script>
   (function () { var l = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), e = document.getElementById('isleLive');
     fetch((l ? 'http://' + location.hostname + ':8787' : 'https://dmr-rooms.dmr-rooms.workers.dev') + '/island/status').then(function (r) { return r.json(); }).then(function (s) { if (typeof s.n !== 'number') return; e.textContent = s.n + ' on the island now · DeadManRolln is ' + (s.zach ? 'online' : 'offline'); e.classList.toggle('on', !!s.zach); e.hidden = false; }).catch(function () {}); })();
   (function () { var q = new URLSearchParams(location.search), p = document.getElementById('pick'); if (!q.has('room') && !q.has('game')) p.hidden = false;
+    p.querySelectorAll('.pick__jump').forEach(function (b) { b.addEventListener('click', function () { document.getElementById(b.dataset.to).closest('.pick__sec').scrollIntoView({ behavior: 'smooth', block: b.dataset.to === 'pickSolo' ? 'end' : 'center' }); }); });
     document.getElementById('pickRoyale').addEventListener('click', function () { p.hidden = true; try { history.replaceState(null, '', location.pathname + '?game=royale'); } catch (e) {} });
     addEventListener('DOMContentLoaded', function () { var b = document.getElementById('btnGames'); if (b) b.addEventListener('click', function (e) { e.preventDefault(); p.hidden = false; try { history.replaceState(null, '', location.pathname); } catch (err) {} }); }); })();
 </script>
@@ -148,11 +151,15 @@
     <p class="kicker">NEURAL LINK // GAME MODE</p>
     <h1><span>LAST MAN</span><em>Rolln</em></h1>
     <p class="sub">One island. Nineteen market villains. One rocket chair. Drop in, outrun the storm, be the last one rolling.</p>
+    <div class="online__row skins chairs skins--menu" role="radiogroup" aria-label="Who is rolling" hidden><label>WHO IS ROLLING</label>
+      <button type="button" class="skin chair" data-chair="zach" role="radio"><span class="skin__pic"></span><b>DEADMANROLLN</b><small>two blasters · cyan and pink chair</small></button>
+      <button type="button" class="skin chair" data-chair="billy" role="radio"><span class="skin__pic"></span><b>BILLY</b><small>two robot arms · scarlet chair</small></button>
+    </div>
     <div class="modes" role="radiogroup" aria-label="Controls">
       <button class="mode" data-mode="link" role="radio">
         <b>NEURALINK MODE</b>
         <span>Plays the way a Link plays a shooter. The cursor you move by thought is the mouse, imagined clicks fire and zoom, and every other imagined gesture is a key you map below.</span>
-        <small>cursor = aim and steer · left click = fire · wheel click = roll · right click = jump, twice = fly, again = land</small>
+        <small>cursor = aim and steer · left click = fire · wheel click = roll · right click = jump, again = fly, again = land · look all the way up, then left click = menu, rocket, surge, leave</small>
       </button>
       <button class="mode" data-mode="kb" role="radio">
         <b>KEYBOARD + MOUSE</b>
@@ -178,8 +185,8 @@
       <button class="diff" data-diff="normal" role="radio"><b>ROLLER</b><small>the standard fight</small></button>
       <button class="diff" data-diff="hard" role="radio"><b>LEGEND</b><small>they dodge, take cover and hit hard</small></button>
     </div>
-    <button class="go" id="btnPlay">DROP IN</button>
-    <button type="button" class="alt alt--online" id="btnOnline"><b>PLAY ONLINE</b><small>open rooms · up to 10 players</small></button>
+    <div class="dock"><button class="go" id="btnPlay">DROP IN</button>
+    <button type="button" class="alt alt--online" id="btnOnline"><b>PLAY ONLINE</b><small>open rooms · up to 10 players</small></button></div>
     <p class="fine" id="loadNote">Loading the island…</p>
     <button type="button" class="alt alt--music" id="btnMusicMenu">♪ Music: on</button>
   </div>
@@ -188,6 +195,10 @@
       <button type="button" class="owin__x" id="onlineX" aria-label="Close">×</button>
       <div class="online__head"><b>PLAY ONLINE</b><span>open rooms · up to 10 players · every control mode plays together</span></div>
       <div class="online__row"><label for="nick">NICKNAME</label><input id="nick" maxlength="16" autocomplete="off" spellcheck="false"><button type="button" class="alt" id="nickRnd">RANDOM</button></div>
+      <div class="online__row skins chairs" role="radiogroup" aria-label="Who is rolling" hidden><label>WHO IS ROLLING</label>
+        <button type="button" class="skin chair" data-chair="zach" role="radio"><span class="skin__pic"></span><b>DEADMANROLLN</b><small>two blasters · cyan and pink chair</small></button>
+        <button type="button" class="skin chair" data-chair="billy" role="radio"><span class="skin__pic"></span><b>BILLY</b><small>two robot arms · scarlet chair</small></button>
+      </div>
       <div class="online__row skins" role="radiogroup" aria-label="Character"><label>CHARACTER</label>
         <button type="button" class="skin" data-skin="0" role="radio"><span class="skin__pic"></span><b>DEADMANROLLN</b><small>rocket chair · rolls, jumps and flies</small></button>
         <button type="button" class="skin" data-skin="1" role="radio"><span class="skin__pic"></span><b>BEAR</b><small>on foot · jump only</small></button>
@@ -198,8 +209,14 @@
       <div class="online__row" id="roomOff"><button type="button" class="alt alt--room" id="btnCreate">CREATE ROOM</button><i>or</i><input id="roomCode" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false"><button type="button" class="alt" id="btnJoin">JOIN</button></div>
       <div class="rooms" id="roomsOpen"><div class="rooms__head"><b>OPEN ROOMS</b><span id="roomsNote">Loading…</span></div><ul class="rooms__list" id="roomsList"></ul></div>
       <div class="room" id="roomOn" hidden>
-        <div class="room__top"><span>ROOM <b id="roomId">----</b></span><em id="roomCount">1/10</em><button type="button" class="alt" id="btnCopy">COPY INVITE LINK</button></div>
+        <div class="room__top"><span>ROOM <b id="roomId">----</b></span><em id="roomCount">1/10</em><button type="button" class="alt" id="btnCopy">COPY INVITE LINK</button><button type="button" class="alt alt--billy" id="btnCopyBilly" hidden>COPY BILLY'S LINK</button></div>
         <ul class="room__list" id="roomList"></ul>
+        <div class="plays" id="roomPlays" role="radiogroup" aria-label="Match" hidden>
+          <button type="button" class="play" data-play="duel" role="radio"><b>1V1</b><small>two people · no bots</small></button>
+          <button type="button" class="play" data-play="ffa" role="radio"><b>EVERYONE FOR THEMSELVES</b><small>people and bots</small></button>
+          <button type="button" class="play" data-play="team" role="radio"><b>ONE TEAM</b><small>all of you against the bots</small></button>
+          <p id="roomPlayNote"></p>
+        </div>
         <label class="room__fill" id="roomFillRow"><input type="checkbox" id="roomFill" checked><span>Fill the island with computer rivals</span></label>
         <button class="go" id="btnStartRoom">START MATCH</button>
         <p class="room__wait" id="roomWait"></p>
@@ -210,17 +227,31 @@
   </div>
 </section>
 
+<!-- OUT, BUT THE TEAM IS STILL ROLLING -->
+<div id="watch" hidden>
+  <span>WATCHING <b id="watchName"></b></span>
+  <button type="button" class="alt" id="btnWatchNext">NEXT TEAMMATE</button>
+  <button type="button" class="alt" id="btnWatchRoom">BACK TO ROOM</button>
+</div>
+
 <!-- PAUSE -->
 <section class="ov ov--dim" id="pause" hidden>
   <div class="ov__in ov__in--sm">
-    <h2>PAUSED</h2>
+    <h2 id="pauseT">PAUSED</h2>
     <button class="go" id="btnResume">RESUME</button>
+    <div class="lk">
+      <button type="button" id="lkRocket" aria-pressed="false"></button>
+      <button type="button" id="lkSurge" aria-pressed="false"></button>
+      <button type="button" id="lkBoost" aria-pressed="false"></button>
+      <button type="button" class="lk__leave" id="lkLeave" aria-pressed="false"></button>
+    </div>
     <div class="row">
       <button class="alt" id="btnRestart">Restart</button>
       <button class="alt" id="btnSound">Sound: on</button>
       <button class="alt" id="btnMusic">Music: on</button>
-      <a class="alt" href="/">Exit</a>
+      <a class="alt" id="btnExit" href="/">Exit</a>
     </div>
+    <p class="lk__note" id="lkNote" hidden>The match goes on. Your chair stands still.</p>
   </div>
 </section>
 

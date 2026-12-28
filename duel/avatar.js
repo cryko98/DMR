@@ -1,5 +1,5 @@
 /* MIND VS HANDS: the people other players see. Two kinds:
-   'hands' = the trickshotter on foot, 'link' = DeadManRolln in his wheelchair with the robot arm.
+   'hands' = the trickshotter on foot, 'link' = DeadManRolln in his wheelchair with the robot arm, or Billy in a chair of his own (makeAvatar('link', color, 'billy') after loadBilly()).
    Every avatar is one skinned mesh (one draw call) + the gun + particles that only exist while somebody dissolves.
    Poses are not played back, they are solved each frame: step cycles come from small tables sampled from a CC0 animation
    library, feet and hands are placed with two-bone IK, so feet never slide and hands never leave the gun.
@@ -19,12 +19,17 @@ const url = (f) => new URL('./assets/' + f, import.meta.url).href;
 
 /* ------------------------------------------------ loading ------------------------------------------------ */
 const KIT = {}; let gunMaker = null, GAIT = null, busy = null;
-export function loadAvatars() { return busy ||= (async () => {
+const loader = () => {
   const L = new GLTFLoader(), T = new THREE.TextureLoader(), tex = async (f, srgb) => { const t = await T.loadAsync(url(f)); t.flipY = false; t.anisotropy = 4; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; };
-  const one = async (k) => { const [g, col, nor] = await Promise.all([L.loadAsync(url(`char_${k}.glb`)), tex(`char_${k}_col.webp`, true), tex(`char_${k}_nor.webp`)]); KIT[k] = { scene: g.scene, col, nor }; if (g.asset.extras?.gait) GAIT = g.asset.extras.gait; };
+  const one = async (k) => { const [g, col, nor] = await Promise.all([L.loadAsync(url(`char_${k}.glb`)), tex(`char_${k}_col.webp`, true), tex(`char_${k}_nor.webp`)]); KIT[k] = { scene: g.scene, col, nor }; if (g.asset.extras?.gait) GAIT = g.asset.extras.gait; }; return one;
+};
+export function loadAvatars() { return busy ||= (async () => {
+  const one = loader();
   await Promise.all([one('hands'), one('link')]);
   try { const m = await import('./guns.js'); if (m.gunModel) { if (m.loadGuns) await m.loadGuns(); gunMaker = m.gunModel; } } catch (e) { gunMaker = null; console.warn('avatar: guns.js did not load, using stand-in guns:', e.message); }
 })(); }
+/** Billy's files come only when somebody is Billy. Resolves with true when they are here; after a failure it can be tried again */
+let busyB = null; export const hasBilly = () => !!KIT.billy; export function loadBilly() { return busyB ||= loader()('billy').then(() => true).catch((e) => { console.warn('avatar: Billy did not load:', e.message); busyB = null; return false; }); }
 /** other code may hand in its own weapon factory: (id) -> Object3D with children grip, support, muzzle */
 export const setGunMaker = (f) => { gunMaker = f; };
 
@@ -43,7 +48,7 @@ function skinMat(kit, color, box) {
         vec4 avT = texture2D(map, vMapUv); float avL = dot(avT.rgb, vec3(.3, .6, .1)); diffuseColor.rgb *= mix(avT.rgb, uTeam * avL, vMask.y);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = avT.a;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMask.x;')
       .replace('#include <normal_fragment_maps>', 'vec3 avN = texture2D(normalMap, vNormalMapUv).xyz; avAO = .42 + .58 * avN.z; avN.xy = avN.xy * 2. - 1.; avN.z = sqrt(max(.05, 1. - dot(avN.xy, avN.xy))); normal = normalize(tbn * avN);')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += uTeam * vMask.z * uGlow + uTeam * avEdge * 3.2 + uTeam * uHit;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += mix(avT.rgb, uTeam, vMask.y) * vMask.z * uGlow + uTeam * avEdge * 3.2 + uTeam * uHit;')
       /* occlusion was baked with straight legs: it never goes fully black, or bent knees show stains */
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= avAO; reflectedLight.indirectSpecular *= avAO * avAO; reflectedLight.directDiffuse *= mix(1., avAO, .45); reflectedLight.directSpecular *= mix(1., avAO, .7);');
   }; return m;
@@ -104,12 +109,14 @@ function sparks(color) {
 const FLIPS = { backflip: [-TAU, 0, .85], frontflip: [TAU, 0, .85], barrel: [0, TAU, .8], behind: [0, 0, .7], '360': [0, 0, .62], '540': [0, 0, .78], '720': [0, 0, .92], '1080': [0, 0, 1.25] };
 const bounds = {};
 class Avatar {
-  constructor(kind, color) {
-    const kit = KIT[kind]; if (!kit) throw new Error('call loadAvatars() first'); this.kind = kind; this.color = new THREE.Color(color); this.root = new THREE.Group(); this.root.name = 'avatar-' + kind; this.fig = new THREE.Group(); this.root.add(this.fig);
+  constructor(kind, color, skin = kind) {
+    const kit = KIT[skin]; if (!kit) throw new Error('call loadAvatars() first'); this.kind = kind; this.skin = skin; this.color = new THREE.Color(color); this.root = new THREE.Group(); this.root.name = 'avatar-' + kind; this.fig = new THREE.Group(); this.root.add(this.fig);
     this.model = cloneSkinned(kit.scene); this.fig.add(this.model); this.rig = new Rig(this.fig); const m = this.rig.mesh, g = m.geometry; if (!g.attributes.aMask) { g.setAttribute('aMask', g.attributes.color); g.deleteAttribute('color'); }
-    bounds[kind] ||= new THREE.Box3().setFromBufferAttribute(g.attributes.position); m.material = this.mat = skinMat(kit, color, bounds[kind]); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; this.mesh = m;
+    bounds[skin] ||= new THREE.Box3().setFromBufferAttribute(g.attributes.position); m.material = this.mat = skinMat(kit, color, bounds[skin]); m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; this.mesh = m;
     this.guns = {}; this.gun = null; this.gp = V(); this.gq = Q(); this.sp = sparks(color); this.root.add(this.sp); this.dis = 0; this.disT = 0; this.alive = true; this.t = Math.random() * 9; this.kick = 0; this.kickV = 0; this.act = null; this.actT = 0; this.trickId = null; this.trickT = 0; this.flip = 0; this.roll = 0; this.landY = 0; this.landV = 0; this.wasGround = true; this.fallV = 0; this.first = true;
   }
+  /** another team colour */
+  paint(c) { this.color.set(c); this.mat.userData.u.uTeam.value.set(c); this.sp.material.uniforms.c.value.set(c); return this; }
   hold(id = 'longhorn') { if (this.gun?.id === id) return; const first = !this.gun; if (this.gun) this.gun.g.visible = false; this.gun = this.guns[id] ||= (() => { const g = makeGun(id); this.fig.add(g.g); return g; })(); this.gun.g.visible = true; if (!first) { this.act = 'swap'; this.actT = 0; } }
   /** world position of the muzzle (for tracers and flashes) */
   muzzle(out = V()) { this.root.updateMatrixWorld(true); return this.gun ? this.gun.g.localToWorld(out.copy(this.gun.muz)) : out.copy(this.root.position); }
@@ -255,8 +262,8 @@ const SCALE = .975;
 
 /* ------------------------------------------------ in the chair ------------------------------------------------ */
 class Link extends Avatar {
-  constructor(color) {
-    super('link', color); const g = (n) => this.rig.get(n); this.C = g('chassis'); this.S = ['pelvis', 'spine_01', 'spine_02', 'spine_03'].map(g); this.neck = g('neck_01'); this.head = g('Head'); this.wh = ['l', 'r'].map((s) => ({ sg: s === 'l' ? 1 : -1, w: g('wheel_' + s), c: g('caster_' + s), cw: g('castw_' + s), pod: g('pod_' + s), a: 0, ca: 0, cs: 0 }));
+  constructor(color, skin) {
+    super('link', color, skin); const g = (n) => this.rig.get(n); this.C = g('chassis'); this.S = ['pelvis', 'spine_01', 'spine_02', 'spine_03'].map(g); this.neck = g('neck_01'); this.head = g('Head'); this.wh = ['l', 'r'].map((s) => ({ sg: s === 'l' ? 1 : -1, w: g('wheel_' + s), c: g('caster_' + s), cw: g('castw_' + s), pod: g('pod_' + s), a: 0, ca: 0, cs: 0 }));
     this.arms = ['l', 'r'].map((s) => ({ up: g('upperarm_' + s), lo: g('lowerarm_' + s), ha: g('hand_' + s) })); for (const a of this.arms) { /* elbow side of the resting pose, so that the arms stay as they were modelled */ const d = V().subVectors(a.ha.rp, a.up.rp).normalize(), e = V().subVectors(a.lo.rp, a.up.rp); a.pole = e.addScaledVector(d, -e.dot(d)).normalize(); }
     this.A = { turn: g('arm_turn'), up: g('arm_upper'), lo: g('arm_fore'), ha: g('arm_hand'), jl: g('jaw_l'), jr: g('jaw_r'), tr: g('trig') };
     this.yaw = null; this.acc = V(); this.pv = V(); this.lean = 0; this.dive = 0; this.bump = 0; this.jet = 0; this.pod = 0; this.cr = 0; this.look = 0; this.rel = 0; this.reachQ = Q(); this.gripP = V(-.43, 1.17, .03); this.trg = 0;
@@ -312,4 +319,4 @@ export async function PARTS(av) {
   return { group: g, tick(s) { g.position.set(...s.p); g.rotation.y = s.h; sets.stand.visible = !s.crouch; sets.crouch.visible = !!s.crouch; }, dispose() { g.removeFromParent(); g.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); } };
 }
 
-export function makeAvatar(kind, color = kind === 'link' ? 0x1ef2ff : 0xff8a2a) { return kind === 'link' ? new Link(color) : new Hands(color); }
+export function makeAvatar(kind, color = kind === 'link' ? 0x1ef2ff : 0xff8a2a, chair = '') { return kind === 'link' ? new Link(color, chair === 'billy' && KIT.billy ? 'billy' : 'link') : new Hands(color); }

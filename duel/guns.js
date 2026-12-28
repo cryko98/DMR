@@ -37,6 +37,12 @@ async function load() {
   D.glow = new THREE.MeshStandardMaterial({ color: 0x061418, emissive: 0x18d8ff, emissiveIntensity: 2.2, roughness: .4 });
   return D;
 }
+/* Billy's arm: the same parts, the graphite ones in scarlet and scarlet light */
+function billyMats() {
+  if (D.billy) return D.billy; const mat = D.link.mat.clone(); mat.name = 'gun_billy'; mat.customProgramCacheKey = () => 'gunBilly';
+  mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nfloat bL = dot(diffuseColor.rgb, vec3(.3, .6, .1)), bK = smoothstep(.035, .055, bL) * (1. - smoothstep(.17, .24, bL)) * smoothstep(1.06, 1.14, diffuseColor.b / max(diffuseColor.r, .001)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78, .035, .02) * min(1.25, bL / .09), bK);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1. - bK * .85;'); };
+  return (D.billy = { mat, glow: new THREE.MeshStandardMaterial({ color: 0x180503, emissive: 0xff3b30, emissiveIntensity: 2, roughness: .4 }) });
+}
 /* triangles marked as light strips become a second material group */
 function splitGlow(g) { const a = g.attributes._g, I = g.index.array, n = [], y = []; for (let i = 0; i < I.length; i += 3) (a && a.getX(I[i]) > .5 ? y : n).push(I[i], I[i + 1], I[i + 2]); g.setIndex([...n, ...y]); g.clearGroups(); g.addGroup(0, n.length, 0); g.addGroup(n.length, y.length, 1); }
 
@@ -160,10 +166,10 @@ void main(){ vec3 d = normalize(p); vec2 q = d.xy / -d.z - dir.xy / -dir.z; floa
 }
 
 /* ------------------------------------------------------------------ the view */
-export function makeView(kind = 'hands') { return new View(kind); }
+export function makeView(kind = 'hands', chair = '') { return new View(kind, chair); }
 class View {
-  constructor(kind) {
-    this.kind = kind; this.link = kind === 'link'; this.root = new THREE.Group(); this.root.name = 'view_' + kind; this.gun = new THREE.Group(); this.root.add(this.gun); this.cb = []; this.id = null; this.act = null; this.t = 0; this.up = 0; this.next = null; this.scopeOn = false; this.scopeK = 0; this.zoomFov = 16; this.lens = false; this.hold = this.link ? HOLD_L : HOLD; this.G = {}; this.opts = null;
+  constructor(kind, chair) {
+    this.kind = kind; this.chair = chair; this.link = kind === 'link'; this.root = new THREE.Group(); this.root.name = 'view_' + kind; this.gun = new THREE.Group(); this.root.add(this.gun); this.cb = []; this.id = null; this.act = null; this.t = 0; this.up = 0; this.next = null; this.scopeOn = false; this.scopeK = 0; this.zoomFov = 16; this.lens = false; this.hold = this.link ? HOLD_L : HOLD; this.G = {}; this.opts = null;
     this.s = { yaw: new Spring(190, 17), pit: new Spring(190, 17), rol: new Spring(120, 13), x: new Spring(130, 15), y: new Spring(150, 15), kz: new Spring(260, 21), kp: new Spring(210, 17), kr: new Spring(170, 14), ky: new Spring(170, 15), land: new Spring(150, 13), bolt: new Spring(420, 24) };
     this.run = 0; this.step = 0; this.amp = 0; this.trk = 0; this.trkKind = 'spin'; this.air = 0; this.vy = 0; this.trig = 0; this.kick = 0; this.spinT = -1; this.shake = 0; this.pv = V();
     for (const id of GUN_IDS) this.G[id] = this.build(id);
@@ -180,7 +186,7 @@ class View {
   }
   /* ---------------------------------------------------------------- Zach's cradle and arm */
   buildLink() {
-    const B = D.link.by, I = D.link.info, mt = D.link.mat, mk = (n, p) => { const m = new THREE.Mesh(B[n].geometry, B[n].geometry.groups.length > 1 ? [mt, D.glow] : n.startsWith('glow') ? D.glow : mt); m.name = n; m.position.copy(B[n].position); p?.add(m); return m; }, C = this.crad = new THREE.Group(); this.gun.add(C); const L = this.L = { grip: 0, clamp: 0, f: [] };
+    const B = D.link.by, I = D.link.info, { mat: mt, glow: gl } = this.chair === 'billy' ? billyMats() : { mat: D.link.mat, glow: D.glow }, mk = (n, p) => { const m = new THREE.Mesh(B[n].geometry, B[n].geometry.groups.length > 1 ? [mt, gl] : n.startsWith('glow') ? gl : mt); m.name = n; m.position.copy(B[n].position); p?.add(m); return m; }, C = this.crad = new THREE.Group(); this.gun.add(C); const L = this.L = { grip: 0, clamp: 0, f: [] };
     mk('cradle', C); mk('glow', C); L.trig = mk('trig', C); L.boom = mk('boom', C); L.jaw = mk('jaw', C); L.jg = mk('glowj'); L.jaw.add(L.jg); L.jg.position.set(0, 0, 0); L.gd = P3(I.gd).normalize();
     for (let k = 0; k < 3; k++) { const a = mk(`f${k}a`, C), b = mk(`f${k}b`); b.position.sub(a.position); a.add(b); L.f.push({ a, b, s: I.fingers['f' + k].s }); }
     L.hb = P3(I.helper); mk('h0', C); L.h1 = mk('h1', C); L.h2 = mk('h2', C); L.h3 = mk('h3', C); L.pa = mk('pa'); L.pb = mk('pb'); L.pa.position.set(0, 0, 0); L.pb.position.set(0, 0, 0); L.h3.add(L.pa, L.pb); L.wr = P3(I.wrist); L.wd = P3(I.wristDir).normalize();

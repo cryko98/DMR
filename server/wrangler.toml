@@ -54,3 +54,12 @@ class_name = "Duel"
 [[migrations]]
 tag = "v4"
 new_sqlite_classes = ["Duel"]
+
+# Rolln GP online: one object per race room (and one that keeps the list of rooms)
+[[durable_objects.bindings]]
+name = "KART"
+class_name = "Kart"
+
+[[migrations]]
+tag = "v5"
+new_sqlite_classes = ["Kart"]

@@ -1,10 +1,13 @@
 /* Rolln GP — the $DMR kart race. Three laps, seven rival karts, one rocket chair.
    Neuralink mode drives forward by itself: the cursor's sideways position steers (or three clicks pick the lane),
-   and a click uses the item. Nothing has to be held. */
+   and a click uses the item. Nothing has to be held.
+   Online (gp/net.js, server/src/kart.js): two to eight people in one race, alone or with computer karts in the free places. */
 import * as THREE from 'three';
 import { GLTFLoader } from '../game/vendor/GLTFLoader.js';
 import { MeshoptDecoder } from '../game/vendor/meshopt_decoder.module.js';
 import { loadHero } from '../game/hero.js';
+import { bake } from '../game/bake.js';
+import { Net, Track, F, BOT0, BOX_MS, SEATS, SEND_MS, pack, unpack, newCode } from './net.js';
 
 const $ = (s) => document.querySelector(s);
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } } };
@@ -130,6 +133,7 @@ function addRacer(name, isP, col) {
 }
 const me = addRacer('DEADMANROLLN', true, '#1ef2ff'); me.g.children[1].scale.set(0.8, 1.1, 1);
 RIVALS.forEach(([name, col, helm], i) => { const r = addRacer(name, false, '#' + col.toString(16).padStart(6, '0')); r.kart = makeKart(col, helm, String(i + 2)); r.kart.add(namePlate(name, r.col)); r.b.add(r.kart); });
+const SOLO = [...R]; /* the line-up of a race alone; online R holds whoever is in the race */
 
 /* the hero, as in Rolln Rush: blasters put away, hands resting on the armrests */
 let hero = null, arms = null;
@@ -162,7 +166,9 @@ const boxes = [], pads = [], coins = [], rockets = [], rings = [], tmp = { x: 0,
 const rocketGeo = new THREE.ConeGeometry(0.34, 1.6, 10).rotateX(Math.PI / 2), rocketMat = glow(0xffd23a, 2.2), ringGeo = new THREE.TorusGeometry(1, 0.12, 8, 40).rotateX(Math.PI / 2);
 
 /* ---------- state ---------- */
-const G = { state: 'load', mode: store.get('dmr.kart.mode') === 'kb' ? 'kb' : 'link', ctl: store.get('dmr.kart.ctl') === 'click' ? 'click' : 'cursor', diff: DIFF[store.get('dmr.kart.diff')] ? store.get('dmr.kart.diff') : 'normal', sens: SENS[store.get('dmr.kart.sens')] ? store.get('dmr.kart.sens') : 'normal', best: store.get('dmr.kart.best') || null, t: 0, time: 0, count: 0, lastCount: 9, shake: 0, coins: 0, meter: 0, lane: 2, px: null, down: false, finT: 0, order: [] };
+const G = { state: 'load', mode: store.get('dmr.kart.mode') === 'kb' ? 'kb' : 'link', ctl: store.get('dmr.kart.ctl') === 'click' ? 'click' : 'cursor', diff: DIFF[store.get('dmr.kart.diff')] ? store.get('dmr.kart.diff') : 'normal', sens: SENS[store.get('dmr.kart.sens')] ? store.get('dmr.kart.sens') : 'normal', best: store.get('dmr.kart.best') || null, t: 0, time: 0, count: 0, lastCount: 9, shake: 0, coins: 0, meter: 0, lane: 2, px: null, down: false, finT: 0, order: [], net: false, now: 0, goAt: 0, till: 0, menu: false, chair: 'zach', chairKb: store.get('dmr.kart.chair') === 'billy' ? 'billy' : 'zach' };
+/* ?as=billy: Billy's link. Neuralink mode in his own chair, nothing to choose; what is stored on this computer stays as it is */
+{ let c = ''; try { c = localStorage.getItem('dmr.chair'); } catch (e) { /* private mode */ } G.chair = c === 'billy' ? 'billy' : 'zach'; if (new URLSearchParams(location.search).get('as') === 'billy') { G.chair = 'billy'; G.mode = 'link'; } }
 const keys = new Set();
 const cursorMode = () => G.mode === 'link' && G.ctl === 'cursor', clickMode = () => G.mode === 'link' && G.ctl === 'click' && !isTouch;
 
@@ -187,8 +193,9 @@ const ORD = ['st', 'nd', 'rd', 'th', 'th', 'th', 'th', 'th'], ord = (n) => n + O
 const fmtT = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${s.toFixed(2)}`; };
 function banner(a, b = '') { const el = ui.banner; el.hidden = true; el.firstElementChild.textContent = a; el.lastElementChild.textContent = b; void el.offsetWidth; el.hidden = false; }
 function flash(color) { ui.flash.style.setProperty('--fc', color); ui.flash.classList.add('is-on'); requestAnimationFrame(() => requestAnimationFrame(() => ui.flash.classList.remove('is-on'))); }
-const hudC = { pos: 0, lap: 0, item: '', coins: -1, time: '' };
+const hudC = { n: 8, pos: 0, lap: 0, item: '', coins: -1, time: '' };
 function hud() {
+  if (R.length !== hudC.n) { hudC.n = R.length; $('#kOf').textContent = '/ ' + R.length; }
   if (me.place !== hudC.pos) { hudC.pos = me.place; ui.pos.textContent = me.place; ui.ord.textContent = ORD[me.place - 1]; }
   const lap = clamp(me.lap, 1, LAPS); if (lap !== hudC.lap) { hudC.lap = lap; ui.lap.textContent = lap; }
   const t = fmtT(me.done ? me.time : G.time).slice(0, -1); if (t !== hudC.time) { hudC.time = t; ui.time.textContent = fmtT(me.done ? me.time : G.time); }
@@ -224,11 +231,12 @@ function autoSteer(r) { const look = 9 + Math.floor(Math.abs(r.v) * 0.34), i = (
 function cornerSpeed(r, k = 1) { let c = 0; for (let j = 4; j <= 30; j += 4) c = Math.max(c, CURV[(r.idx + j) % N]); return Math.sqrt(GRIP_A * k / Math.max(c, 0.004)); }
 function botInput(r, dt) {
   r.offT -= dt; if (r.offT <= 0) { r.offT = rand(2.5, 6); r.off = rand(-4.6, 4.6); }
-  const gap = r.prog - me.prog; r.pace = r.base * (gap > 70 ? 0.94 : gap < -70 ? 1.07 : 1); const target = Math.min(topSpeed(r), cornerSpeed(r, r.skill));
+  const gap = G.net ? netGap(r) : r.prog - me.prog; r.pace = r.base * (gap > 70 ? 0.94 : gap < -70 ? 1.07 : 1); const target = Math.min(topSpeed(r), cornerSpeed(r, r.skill));
   return [autoSteer(r), r.v < target ? 1 : r.v > target + 4 ? -0.4 : 0];
 }
 function playerInput(dt) {
   const kl = keys.has('ArrowLeft') || keys.has('KeyA'), kr = keys.has('ArrowRight') || keys.has('KeyD'); let steer = (kr ? 1 : 0) - (kl ? 1 : 0), thr = 1, drifting = false;
+  if (auto()) { /* online the race goes on while the menu is open or the page is hidden: the chair rolls on by itself */ me.off = lerp(me.off, 0, Math.min(1, dt)); me.steerIn = 0; me.drift = 0; me.driftT = 0; return [autoSteer(me), me.v > cornerSpeed(me, 1) + 2 ? 0 : 1, false]; }
   if (G.mode === 'kb' && !isTouch) { thr = keys.has('KeyS') || keys.has('ArrowDown') ? -1 : keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0; drifting = keys.has('Space') && Math.abs(steer) > 0 && me.v > 12; }
   else if (clickMode()) { me.off = LANES[G.lane]; if (!steer) steer = autoSteer(me); thr = me.v > cornerSpeed(me, 1.1) + 2 ? 0 : 1; }
   else { /* cursor (or thumb) position steers; the chair follows the road by itself and takes over near the edge */
@@ -245,26 +253,28 @@ function playerInput(dt) {
 function rescue(r) { r.x = PX[r.idx]; r.z = PZ[r.idx]; r.h = HD[r.idx]; r.v = 8; r.spinT = 0; r.stuck = 0; r.lat = 0; if (r.isP) { banner('BACK ON TRACK'); play('pad', 0.5); } }
 
 /* ---------- items ---------- */
-function hit(r, by) { if (r.done) return; if (r.shield > 0) { r.shield = 0; burst(r.x, 1.2, r.z, 0x1ef2ff, 40, 9, 0.6); if (r.isP) { banner('SHIELD BROKEN', 'STILL ROLLING'); flash('#1ef2ff'); play('hit', 0.9); } return; } if (r.spinT > 0) return; r.spinT = 1.15; r.spinDir = Math.random() < 0.5 ? -1 : 1; r.v *= 0.55; r.boostT = 0; burst(r.x, 1.2, r.z, 0xff2b4f, 36, 9, 0.6); if (near(r)) play('boom', r.isP ? 0.9 : 0.4); if (r.isP) { G.shake = 0.9; flash('#ff2b4f'); banner('SPUN OUT', by ? 'BY ' + by.name : ''); } else if (by && by.isP) banner('HIT', r.name); }
+/* seen: online, what happened to somebody else's kart ('hit', 'shield', 'none'). Gives back what happened */
+function hit(r, by, seen) { if (r.done && !seen) return 'none'; if (seen ? seen === 'shield' : r.shield > 0) { r.shield = 0; burst(r.x, 1.2, r.z, 0x1ef2ff, 40, 9, 0.6); if (r.isP) { banner('SHIELD BROKEN', 'STILL ROLLING'); flash('#1ef2ff'); play('hit', 0.9); } return 'shield'; } if (seen ? seen === 'none' : r.spinT > 0) return 'none'; r.spinT = 1.15; r.spinDir = Math.random() < 0.5 ? -1 : 1; r.v *= 0.55; r.boostT = 0; burst(r.x, 1.2, r.z, 0xff2b4f, 36, 9, 0.6); if (near(r)) play('boom', r.isP ? 0.9 : 0.4); if (r.isP) { G.shake = 0.9; flash('#ff2b4f'); banner('SPUN OUT', by ? 'BY ' + by.name : ''); } else if (by && by.isP) banner('HIT', r.name); return 'hit'; }
 function rollItem(r) { const p = r.place, x = Math.random(); return p <= 2 ? (x < 0.42 ? 'shield' : x < 0.75 ? 'wave' : 'nitro') : p <= 5 ? (x < 0.34 ? 'nitro' : x < 0.7 ? 'rocket' : x < 0.85 ? 'shield' : 'wave') : (x < 0.45 ? 'nitro' : x < 0.9 ? 'rocket' : 'wave'); }
 function ahead(r) { let best = null, bd = 170; for (const o of R) { if (o === r || o.done) continue; const d = o.prog - r.prog; if (d > 0 && d < bd) { bd = d; best = o; } } return best; }
+function waveRing(x, z) { const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xff2bd6, transparent: true, opacity: 0.9, depthWrite: false })); m.position.set(x, 0.6, z); scene.add(m); rings.push({ m, t: 0 }); }
 function useItem(r) {
-  if (!r.item || r.roul > 0 || r.spinT > 0 || r.done) return; const k = r.item; r.item = null;
+  if (!r.item || r.roul > 0 || r.spinT > 0 || r.done) return; if (G.net) return netUse(r); const k = r.item; r.item = null;
   if (k === 'nitro') { r.boostT = Math.max(r.boostT, 2.5); if (r.isP) { play('surge', 0.8); banner('NITRO', ITEM.nitro.say); } }
   else if (k === 'shield') { r.shield = 12; if (r.isP) { play('pick', 0.9); banner('SHIELD', ITEM.shield.say); } }
-  else if (k === 'wave') { const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xff2bd6, transparent: true, opacity: 0.9, depthWrite: false })); m.position.set(r.x, 0.6, r.z); scene.add(m); rings.push({ m, t: 0 }); for (const o of R) if (o !== r && Math.hypot(o.x - r.x, o.z - r.z) < 18) hit(o, r); if (near(r)) play('boom', 0.6, 1.5); if (r.isP) { flash('#ff2bd6'); G.shake = 0.5; } }
+  else if (k === 'wave') { waveRing(r.x, r.z); for (const o of R) if (o !== r && Math.hypot(o.x - r.x, o.z - r.z) < 18) hit(o, r); if (near(r)) play('boom', 0.6, 1.5); if (r.isP) { flash('#ff2bd6'); G.shake = 0.5; } }
   else if (k === 'rocket') { const m = new THREE.Mesh(rocketGeo, rocketMat); scene.add(m); rockets.push({ m, owner: r, target: ahead(r), prog: r.prog + 3, lat: r.lat, life: 5 }); if (near(r)) play('rocket', r.isP ? 0.8 : 0.4); }
 }
 function tickItems(dt) {
-  for (const b of boxes) { if (b.t > 0) { b.t -= dt; if (b.t <= 0) b.m.visible = true; continue; } b.m.rotation.y = G.t * 1.6; b.m.rotation.x = G.t * 1.1; b.m.position.y = 1.3 + Math.sin(G.t * 3 + b.i) * 0.15;
-    for (const r of R) { if (r.item || r.roul > 0 || r.done) continue; const dx = r.x - b.x, dz = r.z - b.z; if (dx * dx + dz * dz < 3.6) { b.t = 3.5; b.m.visible = false; r.item = rollItem(r); r.roul = r.isP ? 1.1 : 0; r.useT = rand(1, 4.5); burst(b.x, 1.3, b.z, pick([0xff2bd6, 0xffd23a, 0x1ef2ff]), 26, 8, 0.5); if (r.isP) play('pick', 0.8); break; } } }
-  for (const p of pads) for (const r of R) { if (r.padT > 0) continue; const dx = r.x - p.x, dz = r.z - p.z; if (dx * dx + dz * dz < 9) { r.padT = 1.5; r.boostT = Math.max(r.boostT, 1.15); if (r.isP) { play('pad', 0.8); banner('BOOST'); } } }
+  for (let bi = 0; bi < boxes.length; bi++) { const b = boxes[bi]; if (b.t > 0) { b.t -= dt; if (b.t <= 0) b.m.visible = true; continue; } b.m.rotation.y = G.t * 1.6; b.m.rotation.x = G.t * 1.1; b.m.position.y = 1.3 + Math.sin(G.t * 3 + b.i) * 0.15;
+    for (const r of R) { if (r.item || r.roul > 0 || r.done || r.rem || (G.net && asking(r))) continue; const dx = r.x - b.x, dz = r.z - b.z; if (dx * dx + dz * dz < 3.6) { b.t = 3.5; b.m.visible = false; if (G.net) netBox(r, bi); else { r.item = rollItem(r); r.roul = r.isP ? 1.1 : 0; r.useT = rand(1, 4.5); } burst(b.x, 1.3, b.z, pick([0xff2bd6, 0xffd23a, 0x1ef2ff]), 26, 8, 0.5); if (r.isP) play('pick', 0.8); break; } } }
+  for (const p of pads) for (const r of R) { if (r.padT > 0 || r.rem) continue; const dx = r.x - p.x, dz = r.z - p.z; if (dx * dx + dz * dz < 9) { r.padT = 1.5; r.boostT = Math.max(r.boostT, 1.15); if (r.isP) { play('pad', 0.8); banner('BOOST'); } } }
   for (const c of coins) { if (c.t > 0) { c.t -= dt; if (c.t <= 0) c.m.visible = true; continue; } c.m.rotation.y = G.t * 3.4; const dx = me.x - c.x, dz = me.z - c.z; if (!me.done && dx * dx + dz * dz < 3.2) { c.t = 14; c.m.visible = false; G.coins++; G.meter++; play('coin', 0.36, 1 + G.meter * 0.05); burst(c.x, 1.1, c.z, 0xffd23a, 8, 5, 0.35); if (G.meter >= 10) { G.meter = 0; me.boostT = Math.max(me.boostT, 1.7); banner('COIN NITRO', '10 COINS'); play('surge', 0.7); } } }
-  if (me.roul > 0) { me.roul -= dt; if (me.roul <= 0) { play('confirm', 0.7); banner(ITEM[me.item].name, G.mode === 'link' ? (G.ctl === 'click' ? 'WHEEL CLICK TO USE' : 'LEFT CLICK TO USE') : isTouch ? 'TAP THE ITEM' : 'E OR CLICK TO USE'); } }
-  for (const r of R) { if (r.isP && !r.done) continue; if (!r.item) continue; r.useT -= dt; if (r.useT > 0) continue; if (r.item === 'rocket' && !ahead(r) && r.useT > -6) continue; if (r.item === 'wave' && r.useT > -8 && !R.some((o) => o !== r && Math.hypot(o.x - r.x, o.z - r.z) < 15)) continue; if (r.item === 'shield' && r.place > 4 && r.useT > -3) continue; useItem(r); }
-  for (let i = rockets.length - 1; i >= 0; i--) { const k = rockets[i]; k.prog += 64 * dt; k.life -= dt; if (k.target) k.lat = lerp(k.lat, k.target.lat, Math.min(1, dt * 5)); const s = ((k.prog % LEN) + LEN) % LEN, idx = Math.floor(s / SEG) % N; at(idx, k.lat, tmp); k.m.position.set(tmp.x, 1, tmp.z); k.m.rotation.y = HD[idx]; if (Math.random() < 0.8) burst(tmp.x, 1, tmp.z, 0xff7a1a, 1, 2, 0.3);
-    let got = null; for (const o of R) { if (o === k.owner || o.done) continue; const d = o.prog - k.prog; if (d < 1.2 && d > -4.5 && Math.abs(o.lat - k.lat) < 2.4) { got = o; break; } }
-    if (got) hit(got, k.owner); if (got || k.life <= 0) { scene.remove(k.m); rockets.splice(i, 1); } }
+  if (me.roul > 0) { me.roul -= dt; if (me.roul <= 0 && !me.item) me.roul = asking(me) ? 0.02 : 0; else if (me.roul <= 0) { play('confirm', 0.7); banner(ITEM[me.item].name, isTouch ? 'TAP THE ITEM' : G.mode === 'link' ? (G.ctl === 'click' ? 'WHEEL CLICK TO USE' : 'LEFT CLICK TO USE') : isTouch ? 'TAP THE ITEM' : 'E OR CLICK TO USE'); } }
+  for (const r of R) { if ((r.isP && !r.done) || r.rem) continue; if (!r.item) continue; r.useT -= dt; if (r.useT > 0) continue; if (r.item === 'rocket' && !ahead(r) && r.useT > -6) continue; if (r.item === 'wave' && r.useT > -8 && !R.some((o) => o !== r && Math.hypot(o.x - r.x, o.z - r.z) < 15)) continue; if (r.item === 'shield' && r.place > 4 && r.useT > -3) continue; useItem(r); }
+  for (let i = rockets.length - 1; i >= 0; i--) { const k = rockets[i]; if (k.n) { k.last = k.prog; k.prog = Math.max(k.prog, k.p0 + 64 * (G.now - k.at) / 1000); k.life = 5 - (G.now - k.at) / 1000; if (k.target && k.target.rem && k.prog > k.target.prog + 1) k.m.visible = false; /* the other screen decides if it hit */ } else { k.prog += 64 * dt; k.life -= dt; } if (k.target) k.lat = lerp(k.lat, k.target.lat, Math.min(1, dt * 5)); const s = ((k.prog % LEN) + LEN) % LEN, idx = Math.floor(s / SEG) % N; at(idx, k.lat, tmp); k.m.position.set(tmp.x, 1, tmp.z); k.m.rotation.y = HD[idx]; if (k.m.visible && Math.random() < 0.8) burst(tmp.x, 1, tmp.z, 0xff7a1a, 1, 2, 0.3);
+    let got = null; for (const o of R) { if (o === k.owner || o.done || o.rem) continue; const d = o.prog - k.prog; if (d < 1.2 && o.prog - (k.n ? k.last : k.prog) > -4.5 && Math.abs(o.lat - k.lat) < 2.4) { got = o; break; } }
+    if (got && k.n) netHit(got, k.owner, k.n); else if (got) hit(got, k.owner); if (got || k.life <= 0) { scene.remove(k.m); rockets.splice(i, 1); } }
   for (let i = rings.length - 1; i >= 0; i--) { const g = rings[i]; g.t += dt; g.m.scale.setScalar(1 + g.t * 44); g.m.material.opacity = 0.9 * (1 - g.t / 0.4); if (g.t > 0.4) { scene.remove(g.m); g.m.material.dispose(); rings.splice(i, 1); } }
 }
 
@@ -277,12 +287,15 @@ function grid() {
   G.time = 0; G.coins = 0; G.meter = 0; G.lane = 2; G.finT = 0; G.shake = 0; camH = me.h; hudC.pos = hudC.lap = 0; hudC.coins = -1; hudC.item = 'x';
 }
 function start() {
-  audioInit(); grid(); G.state = 'count'; G.count = 3.6; G.lastCount = 9; ui.menu.hidden = true; ui.end.hidden = true; ui.pause.hidden = true; ui.hud.hidden = false; ui.wrong.hidden = true; document.body.classList.add('playing');
+  if (G.net) return; audioInit(); grid(); G.state = 'count'; G.count = 3.6; G.lastCount = 9; raceUi();
+}
+function raceUi() {
+  ui.menu.hidden = true; ui.end.hidden = true; ui.pause.hidden = true; ui.hud.hidden = false; ui.wrong.hidden = true; document.body.classList.add('playing');
   ui.steer.hidden = !(cursorMode() || isTouch); ui.lanes.hidden = !clickMode(); drawMap(); ui.itemHow.textContent = isTouch ? 'tap here' : clickMode() ? 'wheel click' : G.mode === 'link' ? 'left click' : 'E or click'; hud();
 }
-function pause() { if (G.state !== 'race' && G.state !== 'count') return; G.prev = G.state; G.state = 'pause'; ui.pause.hidden = false; if (AC) AC.suspend(); }
-function resume() { if (G.state !== 'pause') return; G.state = G.prev; ui.pause.hidden = true; if (AC) AC.resume(); last = performance.now(); }
-function toMenu() { G.state = 'menu'; grid(); ui.end.hidden = true; ui.pause.hidden = true; ui.hud.hidden = true; ui.menu.hidden = false; document.body.classList.remove('playing'); if (AC) AC.resume(); showBest(); }
+function pause() { if (G.net) return netMenu(true); if (G.state !== 'race' && G.state !== 'count') return; G.prev = G.state; G.state = 'pause'; ui.pause.hidden = false; if (AC) AC.suspend(); }
+function resume() { if (G.net) return netMenu(false); if (G.state !== 'pause') return; G.state = G.prev; ui.pause.hidden = true; if (AC) AC.resume(); last = performance.now(); }
+function toMenu() { if (G.net) return leaveNet(); G.state = 'menu'; grid(); ui.end.hidden = true; ui.pause.hidden = true; ui.hud.hidden = true; ui.menu.hidden = false; document.body.classList.remove('playing'); if (AC) AC.resume(); showBest(); }
 function ranking() { return [...R].sort((a, b) => (a.done && b.done ? a.time - b.time : a.done ? -1 : b.done ? 1 : b.prog - a.prog)); }
 function finish() {
   G.state = 'over'; const list = ranking(); list.forEach((r) => { if (!r.done) r.est = G.time + (LAPS * LEN - r.prog) / (VMAX * r.base * 0.9); });
@@ -291,31 +304,32 @@ function finish() {
   $('#eList').innerHTML = list.map((r, i) => `<li class="${r.isP ? 'is-me' : ''}"><b>${i + 1}</b><span>${r.name}</span><span>${fmtT(r.done ? r.time : r.est)}</span></li>`).join('');
   $('#endMsg').textContent = isBest ? 'New best time. Nothing stops the roll.' : `Best time: ${fmtT(best)}.`; ui.end.hidden = false; ui.hud.hidden = true; document.body.classList.remove('playing'); play(place <= 3 ? 'surge' : 'lose', 0.6); G.place = place;
 }
-function share() { const mode = G.mode === 'link' ? ` in Neuralink mode (${G.ctl === 'click' ? 'three clicks' : 'cursor only'}, no hands)` : ''; const text = `I finished ${ord(G.place)} of 8 in Rolln GP${mode} with a ${fmtT(me.time)} race.\n\nBeat that. $DMR`; window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent('https://www.deadmanrolln.fun/kart'), '_blank', 'noopener'); }
+function share() { const mode = G.mode === 'link' ? ` in Neuralink mode (${G.ctl === 'click' ? 'three clicks' : 'cursor only'}, no hands)` : ''; const text = `I finished ${ord(G.place)} of ${G.net ? G.of : 8} in ${G.net ? 'an online ' : ''}Rolln GP${G.net ? ' race' : ''}${mode} with a ${fmtT(me.time)} race.\n\nBeat that. $DMR`; window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent('https://www.deadmanrolln.fun/kart'), '_blank', 'noopener'); }
 function showBest() { const b = (G.best || {})[G.mode + (G.mode === 'link' ? '.' + G.ctl : '')]; $('#menuBest').textContent = b ? fmtT(b) : '—'; }
 
 /* ---------- one step of the world ---------- */
 let camH = 0; const camPos = new THREE.Vector3(0, 6, 0), camLook = new THREE.Vector3();
 function tick(dt) {
   const st = G.state; G.t += dt;
-  if (st === 'count') { G.count -= dt; const n = Math.ceil(G.count - 0.6); if (n !== G.lastCount) { G.lastCount = n; if (n > 0 && n <= 3) { banner(String(n)); tone('square', 440, 440, 0.18, 0.12); } else if (n <= 0) { banner('GO!', isTouch ? 'HOLD A THUMB LEFT OR RIGHT TO STEER' : G.mode === 'link' ? (G.ctl === 'click' ? 'CLICK TO CHANGE LANE' : 'MOVE THE CURSOR TO STEER') : ''); tone('square', 880, 880, 0.5, 0.14); G.state = 'race'; } } }
+  if (st === 'count') { if (G.net) G.count = (G.goAt - G.now) / 1000 + 0.6; else G.count -= dt; const n = Math.ceil(G.count - 0.6); if (n !== G.lastCount) { G.lastCount = n; if (n > 0 && n <= 3) { banner(String(n)); tone('square', 440, 440, 0.18, 0.12); } else if (n <= 0) { banner('GO!', isTouch ? 'HOLD A THUMB LEFT OR RIGHT TO STEER' : G.mode === 'link' ? (G.ctl === 'click' ? 'CLICK TO CHANGE LANE' : 'MOVE THE CURSOR TO STEER') : ''); tone('square', 880, 880, 0.5, 0.14); G.state = 'race'; } } }
   const racing = G.state === 'race' || st === 'fin' || st === 'over';
   if (racing) {
-    if (G.state === 'race' || st === 'fin') G.time += dt;
+    if (G.state === 'race' || st === 'fin') G.time = G.net ? (G.now - G.goAt) / 1000 : G.time + dt;
     for (const r of R) {
+      if (r.rem) { follow(r, dt); continue; }
       let inp; if (r.isP && !r.done) inp = playerInput(dt); else { if (r.isP) { r.base = 0.8; } inp = botInput(r, dt); if (r.done) inp[1] = r.v > VMAX * 0.45 ? 0 : 1; }
       const lapWas = r.lap; drive(r, dt, inp[0], inp[1], inp[2]);
-      if (r.lap > lapWas && !r.done) { if (r.lap > LAPS) { r.done = true; r.time = G.time; if (r.isP) { G.state = 'fin'; G.finT = 0; const p = ranking().indexOf(me) + 1; banner(p === 1 ? 'WINNER!' : ord(p) + ' PLACE', 'FINISH'); play('confirm', 0.9); flash('#ffd23a'); if (hero) hero.userData.setMode(p <= 3 ? 'cheer' : 'relax'); ui.wrong.hidden = true; } } else if (r.isP && r.lap > 1) { banner(r.lap === LAPS ? 'FINAL LAP' : 'LAP ' + r.lap, r.lap === LAPS ? 'GIVE IT EVERYTHING' : ''); play('confirm', 0.6, 1.2); } }
+      if (r.lap > lapWas && !r.done) { if (r.lap > LAPS) { r.done = true; r.time = G.time; if (G.net) netCross(r); if (r.isP) { G.state = 'fin'; G.finT = 0; const p = ranking().indexOf(me) + 1; banner(p === 1 ? 'WINNER!' : ord(p) + ' PLACE', 'FINISH'); play('confirm', 0.9); flash('#ffd23a'); if (hero) hero.userData.setMode(p <= 3 ? 'cheer' : 'relax'); ui.wrong.hidden = true; } } else if (r.isP && r.lap > 1) { banner(r.lap === LAPS ? 'FINAL LAP' : 'LAP ' + r.lap, r.lap === LAPS ? 'GIVE IT EVERYTHING' : ''); play('confirm', 0.6, 1.2); } }
       /* stuck or lost: put the racer back on the road */
       if (!r.done && r.spinT <= 0 && (!r.isP || G.mode === 'link')) { r.stuck = Math.abs(r.v) < 3 ? r.stuck + dt : 0; if (r.stuck > 2.2) rescue(r); }
     }
     /* karts push each other apart */
-    for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) { const a = R[i], b = R[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d < 2.2 && d > 0.001) { const p = (2.2 - d) / 2, nx = dx / d, nz = dz / d; a.x -= nx * p; a.z -= nz * p; b.x += nx * p; b.z += nz * p; a.v *= 0.992; b.v *= 0.992; if ((a.isP || b.isP) && p > 0.08 && G.shake < 0.15) { G.shake = 0.2; tone('square', 120, 70, 0.08, 0.05); } } }
+    for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) { const a = R[i], b = R[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d < 2.2 && d > 0.001) { const p = (2.2 - d) / 2, nx = dx / d, nz = dz / d; if (!a.rem) { a.x -= nx * p; a.z -= nz * p; a.v *= 0.992; } if (!b.rem) { b.x += nx * p; b.z += nz * p; b.v *= 0.992; } if ((a.isP || b.isP) && p > 0.08 && G.shake < 0.15) { G.shake = 0.2; tone('square', 120, 70, 0.08, 0.05); } } }
     tickItems(dt);
     const order = ranking(); order.forEach((r, i) => { r.place = i + 1; });
     if (G.state === 'race') { const wrong = Math.cos(wrap(HD[me.idx] - me.h)) < -0.2 && me.v > 4; me.wrongT = wrong ? me.wrongT + dt : 0; ui.wrong.hidden = me.wrongT < 0.9; }
-    if (st === 'fin') { G.finT += dt; if (G.finT > 3.2) finish(); }
-    if (!ui.hud.hidden) { hud(); drawMap(); }
+    if (st === 'fin') { G.finT += dt; if (G.finT > 3.2 && !G.net) finish(); }
+    if (!ui.hud.hidden) { hud(); drawMap(); if (G.net) drawWho(); }
   } else if (st === 'menu' || st === 'load') { /* idle on the grid */ }
 
   /* pose everything */
@@ -323,6 +337,8 @@ function tick(dt) {
     r.g.position.set(r.x, 0, r.z); r.g.rotation.y = r.h; const spin = r.spinT > 0 ? (1.15 - r.spinT) / 1.15 * Math.PI * 4 * r.spinDir : 0, drift = r.drift ? -r.drift * 0.38 : 0;
     r.b.rotation.y = lerp(r.b.rotation.y, spin || drift, spin ? 1 : Math.min(1, dt * 8)); r.b.rotation.z = lerp(r.b.rotation.z, r.steer * clamp(r.v / VMAX, 0, 1) * 0.14, Math.min(1, dt * 8)); r.bubble.visible = r.shield > 0; if (r.shield > 0) r.bubble.scale.setScalar(1 + Math.sin(G.t * 7) * 0.04);
     if (r.kart) { const U = r.kart.userData; for (const w of U.wheels) w.rotation.x += r.v * dt / 0.33; for (const s of U.steerers) s.rotation.y = -r.steer * 0.45; U.flame.visible = r.boostT > 0; if (U.flame.visible) U.flame.scale.set(1, 1, 0.7 + Math.random() * 0.7); }
+    if (r.tag) { const d = clamp(Math.hypot(r.x - camera.position.x, r.z - camera.position.z) * 0.075, 1, 4.5); r.tag.scale.set(3.4 * d, 0.744 * d, 1); r.tag.position.y = 2.9 + 0.45 * d; }
+    if (r.model) { const far = near(r, r.far ? 26 : 30) ? 0 : 1; if (far !== r.far) { r.far = far; for (const m of r.small) m.visible = !far; for (const m of r.big) m.visible = !!far; } for (const w of r.wheels) w.rotation.x += r.v * dt / 0.36; const fl = r.boostT > 0 ? 2.6 : 0.3 + clamp(r.v / VMAX, 0, 1) * 0.9; for (const f of r.flames) { f.scale.z += (fl * (0.8 + Math.random() * 0.4) - f.scale.z) * 0.4; f.visible = !far || r.boostT > 0; } }
     if (r.boostT > 0 && Math.random() < 0.5 && near(r, 90)) burst(r.x - Math.sin(r.h) * 1.4, 0.6, r.z - Math.cos(r.h) * 1.4, pick([0xff7a1a, 0xffd23a]), 1, 3, 0.3);
     if (Math.abs(r.lat) > W + 0.9 && Math.abs(r.v) > 8 && Math.random() < 0.4 && near(r, 60)) burst(r.x, 0.2, r.z, 0x7a5a2c, 1, 3, 0.4);
   }
@@ -339,11 +355,12 @@ function tick(dt) {
   G.shake = Math.max(0, G.shake - dt * 2.2); const sh = G.shake * G.shake * 0.6; camera.position.set(camPos.x + (Math.random() - 0.5) * sh, camPos.y + (Math.random() - 0.5) * sh, camPos.z + (Math.random() - 0.5) * sh); camera.lookAt(camLook);
 }
 let last = performance.now();
-function frame(now) { requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000); last = now; if (G.state !== 'pause') tick(dt); renderer.render(scene, camera); }
+function frame(now) { requestAnimationFrame(frame); if (G.net) { netRun(); renderer.render(scene, camera); return; } const dt = Math.min(0.05, (now - last) / 1000); last = now; if (G.state !== 'pause') tick(dt); renderer.render(scene, camera); }
 
 /* ---------- input ---------- */
 const onUi = (e) => !!(e.target && e.target.closest && e.target.closest('button, a, input, .ov'));
 function lane(d) { const to = clamp(G.lane + d, 0, 4); if (to !== G.lane) { G.lane = to; tone('sine', 520, 880, 0.09, 0.05); } else tone('square', 140, 90, 0.08, 0.04); }
+if (isTouch) ui.steer.querySelector('small').textContent = 'HOLD A THUMB LEFT OR RIGHT TO STEER';
 addEventListener('pointermove', (e) => { G.px = e.clientX; });
 addEventListener('pointerdown', (e) => {
   G.px = e.clientX; if (onUi(e)) return; if (e.pointerType === 'touch') { G.down = true; return; }
@@ -357,41 +374,271 @@ addEventListener('mousedown', (e) => { if (e.button === 1 && !onUi(e)) e.prevent
 addEventListener('auxclick', (e) => { if (!onUi(e)) e.preventDefault(); });
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('keydown', (e) => {
+  if (e.target && e.target.tagName === 'INPUT') return;
   const c = e.code; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(c)) e.preventDefault(); if (e.repeat) return; keys.add(c);
-  if (c === 'Escape' || c === 'KeyP') { if (G.state === 'pause') resume(); else pause(); return; }
-  if (c === 'Enter') { if (G.state === 'menu' && !$('#btnPlay').disabled) return start(); if (G.state === 'over') return start(); }
+  if (c === 'Escape' || c === 'KeyP') { if (G.state === 'pause' || G.menu) resume(); else pause(); return; }
+  if (c === 'Enter') { if (G.state === 'menu' && !ui.menu.hidden && !$('#btnPlay').disabled) return start(); if (G.state === 'over' && !G.net) return start(); }
   if (G.state !== 'race') return;
   if (c === 'KeyE' || c === 'ShiftLeft' || c === 'ShiftRight' || c === 'Enter') useItem(me); else if (c === 'KeyR') rescue(me);
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
-addEventListener('blur', () => { keys.clear(); if (G.state === 'race') pause(); });
-addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+addEventListener('blur', () => { keys.clear(); if (G.state === 'race' && !G.net) pause(); });
+addEventListener('visibilitychange', () => { if (document.hidden && !G.net) pause(); });
 
 /* ---------- buttons ---------- */
 function labels() {
   $('#btnSound').textContent = `Sound: ${soundOn ? 'on' : 'off'}`; $('#btnMusic').textContent = `Music: ${musicOn ? 'on' : 'off'}`; $('#btnMusicMenu').textContent = `♪ Music: ${musicOn ? 'on' : 'off'}`;
   $('#btnCtl').textContent = `Steering: ${G.ctl === 'click' ? 'three clicks' : 'cursor'}`; $('#btnSens').textContent = `Sensitivity: ${G.sens}`; $('#btnDiff').textContent = `Rivals: ${G.diff}`;
-  $('#linkOpts').hidden = G.mode !== 'link' || isTouch; $('#btnSens').classList.toggle('is-off', G.ctl === 'click');
+  $('#linkOpts').hidden = G.mode !== 'link' || isTouch; $('#btnSens').classList.toggle('is-off', G.ctl === 'click'); $('#btnChair').textContent = `Chair: ${G.chair === 'billy' ? 'Billy' : 'DeadManRolln'}`;
   $('#linkHow').textContent = isTouch ? 'hold a thumb left or right of centre = steer · tap the item box = use item' : G.ctl === 'click' ? 'left click = one lane left · right click = one lane right · wheel click = use item' : 'cursor left or right of centre = steer · left click = use item · right click = back on track';
-  for (const b of document.querySelectorAll('.mode')) b.setAttribute('aria-checked', b.dataset.mode === G.mode); showBest();
+  for (const b of document.querySelectorAll('.mode[data-mode]')) b.setAttribute('aria-checked', b.dataset.mode === G.mode); showBest();
 }
 const cycle = (o, v) => { const k = Object.keys(o); return k[(k.indexOf(v) + 1) % k.length]; };
-for (const b of document.querySelectorAll('.mode')) b.addEventListener('click', () => { G.mode = b.dataset.mode; store.set('dmr.kart.mode', G.mode); labels(); });
+for (const b of document.querySelectorAll('.mode[data-mode]')) b.addEventListener('click', () => { G.mode = b.dataset.mode; store.set('dmr.kart.mode', G.mode); labels(); wear(); });
 $('#btnCtl').addEventListener('click', () => { G.ctl = G.ctl === 'click' ? 'cursor' : 'click'; store.set('dmr.kart.ctl', G.ctl); labels(); });
 $('#btnSens').addEventListener('click', () => { G.sens = cycle(SENS, G.sens); store.set('dmr.kart.sens', G.sens); labels(); });
 $('#btnDiff').addEventListener('click', () => { G.diff = cycle(DIFF, G.diff); store.set('dmr.kart.diff', G.diff); labels(); });
-$('#btnPlay').addEventListener('click', start); $('#btnAgain').addEventListener('click', start); $('#btnRestart').addEventListener('click', () => { if (AC) AC.resume(); start(); });
+$('#btnPlay').addEventListener('click', start); $('#btnAgain').addEventListener('click', () => { if (G.net) flip(); else start(); }); $('#btnRestart').addEventListener('click', () => { if (AC) AC.resume(); start(); });
 $('#btnResume').addEventListener('click', resume); $('#btnPause').addEventListener('click', pause); $('#btnMenu').addEventListener('click', toMenu); $('#btnMenuP').addEventListener('click', toMenu); $('#btnShare').addEventListener('click', share);
 $('#kItem').addEventListener('click', () => useItem(me));
 $('#btnSound').addEventListener('click', () => { soundOn = !soundOn; store.set('dmr.sound', soundOn); if (master) master.gain.value = soundOn ? 0.9 : 0; labels(); });
 const toggleMusic = () => { musicOn = !musicOn; store.set('dmr.music', musicOn); if (musGain) musGain.gain.value = musicOn ? 0.3 : 0; labels(); };
 $('#btnMusic').addEventListener('click', toggleMusic); $('#btnMusicMenu').addEventListener('click', () => { audioInit(); toggleMusic(); });
-labels(); grid(); requestAnimationFrame(frame);
 
-/* ---------- the hero ---------- */
-Promise.all([loadHero(), sceneryReady]).then(([h]) => { hero = h; h.rotation.order = 'YXZ'; h.scale.setScalar(0.92); me.b.add(h);
-  for (const m of h.userData.muzzles) { let g = m; while (g.parent && !g.parent.isBone) g = g.parent; g.visible = false; } h.userData.setMode('relax'); const bn = (n) => h.getObjectByName(n); arms = { l: [bn('upperarm_l'), bn('lowerarm_l'), bn('hand_l')], r: [bn('upperarm_r'), bn('lowerarm_r'), bn('hand_r')] }; arms.all = arms.l.concat(arms.r); if (arms.all.some((b) => !b)) arms = null; else armsKeep();
-  G.state = 'menu'; $('#btnPlay').disabled = false; $('#loadNote').textContent = 'Ready. Three laps, eight racers.'; })
+/* ================================================================ ONLINE
+   Everybody drives their own chair on their own screen and tells the others where it is; the room server (server/src/kart.js) keeps the clock,
+   hands out the items and decides the finish. Racers with r.rem are driven by somebody else: follow() moves them. */
+const NET = new Net(), guests = new Map(), Q = new URLSearchParams(location.search), AS = Q.get('as') === 'billy' ? 'billy' : '', RED = '#ff4a3d', CYAN = '#1ef2ff';
+const TINT = ['#ffd23a', '#3dff8a', '#ff8a1e', '#c07bff', '#5aa6ff', '#ff6be0', '#ffffff', '#7dffcf'], ZNAME = 'DeadManRolln';
+const net = { no: 0, sent: 0, list: 0, who: '', shots: Math.floor(Math.random() * 1e6), k: {}, asked: 0 };
+const raw = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+/* a page may only make sound after the first click */
+const sound = () => { if (!navigator.userActivation || navigator.userActivation.hasBeenActive) audioInit(); };
+SOLO.forEach((r, i) => { r.id = i ? BOT0 + i - 1 : 0; });
+const byId = (id) => R.find((r) => r.id === id), isBot = (r) => r.id >= BOT0, botName = (id) => RIVALS[id - BOT0][0];
+const myMode = () => (isTouch && !AS ? 'touch' : G.mode), myChair = () => (G.mode === 'link' ? G.chair : G.net || !$('#online').hidden ? G.chairKb : 'zach');
+const colOf = (p) => (p.mode === 'link' ? (p.chair === 'billy' ? RED : CYAN) : TINT[(p.id - 1) % 8]);
+if (!raw('dmr.kart.name')) store.set('dmr.kart.name', pick(['Neon', 'Turbo', 'Rocket', 'Moon', 'Laser', 'Chrome', 'Lucky', 'Golden', 'Atomic', 'Cosmic']) + pick(['Roller', 'Wheels', 'Rider', 'Pilot', 'Racer', 'Drifter', 'Comet']) + Math.floor(10 + Math.random() * 90));
+/* the name DeadManRolln belongs to one account on Rolln Island: without its token the server gives a guest name, so another one is sent */
+const fixedName = () => (G.mode === 'link' ? (G.chair === 'billy' ? 'Billy' : raw('rolln-island') ? ZNAME : '') : ''), myName = () => fixedName() || store.get('dmr.kart.name') || 'Roller';
+const meNow = () => ({ name: myName(), mode: myMode(), chair: myChair(), acct: raw('rolln-island') });
+
+/* ---------- the chairs of the others: one frozen copy per character, shared by everybody who drives it ---------- */
+const kits = {}, vq = new THREE.Vector3(), vr = new THREE.Vector3();
+/* a rough version for far away: all corners inside one small cube become one, triangles that vanish are left out. Shares the vertices */
+function rough(g, cell) {
+  const p = g.attributes.position, seen = new Map(), to = new Uint32Array(p.count), I = g.index, n = I ? I.count : p.count, out = new THREE.BufferGeometry(), ix = []; for (let i = 0; i < p.count; i++) { const k = Math.round(p.getX(i) / cell) + ',' + Math.round(p.getY(i) / cell) + ',' + Math.round(p.getZ(i) / cell); if (!seen.has(k)) seen.set(k, i); to[i] = seen.get(k); }
+  for (const k in g.attributes) out.setAttribute(k, g.attributes[k]); const done = new Set();
+  for (const gr of g.groups.length ? g.groups : [{ start: 0, count: n, materialIndex: 0 }]) { const from = ix.length; for (let i = gr.start; i < Math.min(n, gr.start + gr.count); i += 3) { const a = to[I ? I.getX(i) : i], b = to[I ? I.getX(i + 1) : i + 1], c = to[I ? I.getX(i + 2) : i + 2]; if (a === b || b === c || a === c) continue; const m = Math.min(a, b, c), key = a === m ? a + ',' + b + ',' + c : b === m ? b + ',' + c + ',' + a : c + ',' + a + ',' + b; if (done.has(key)) continue; done.add(key); ix.push(a, b, c); } if (g.groups.length) out.addGroup(from, ix.length - from, gr.materialIndex); }
+  out.setIndex(ix); return out;
+}
+function freeze(h) {
+  h.updateMatrixWorld(true); const U = h.userData, out = new THREE.Group(), inv = h.matrixWorld.clone().invert(), moving = [...U.wheels, ...U.flames], small = [], big = [], still = new THREE.Group(), rel = (o) => new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+  const put = (o) => { const hold = new THREE.Group(); hold.applyMatrix4(rel(o.parent)); hold.add(o.clone(true)); out.add(hold); };
+  const walk = (o) => {
+    if (!o.visible || moving.includes(o)) return;
+    if (o.isMesh) {
+      let m; if (o.isSkinnedMesh) {
+        const g = o.geometry.clone(), p = g.attributes.position, n = g.attributes.normal, P = new Float32Array(p.count * 3), NN = new Float32Array(p.count * 3), M = rel(o);
+        for (let i = 0; i < p.count; i++) { vq.fromBufferAttribute(p, i); vr.fromBufferAttribute(n, i).multiplyScalar(0.01).add(vq); o.applyBoneTransform(i, vq); o.applyBoneTransform(i, vr); vq.applyMatrix4(M).toArray(P, i * 3); vr.applyMatrix4(M).sub(vq).normalize().toArray(NN, i * 3); }
+        g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(NN, 3)); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); g.boundingSphere = g.boundingBox = null; m = new THREE.Mesh(g, o.material);
+      } else { m = new THREE.Mesh(o.geometry, o.material); m.applyMatrix4(rel(o)); m.renderOrder = o.renderOrder; } still.add(m);
+    }
+    for (const c of o.children) walk(c);
+  };
+  walk(h); bake(still); out.add(still); for (const o of moving) put(o);
+  /* far away the small parts are not drawn */
+  still.updateMatrixWorld(true); [...still.children].forEach((m, i) => {
+    const g = m.geometry, k = new THREE.Vector3().setFromMatrixScale(m.matrixWorld).x; g.computeBoundingSphere(); if (g.boundingSphere.radius * k < 0.42 || m.material.transparent) small.push(i);
+    else if ((g.index || g.attributes.position).count > 1500) { const lo = new THREE.Mesh(rough(g, 0.06 / k), m.material); lo.applyMatrix4(m.matrix); lo.visible = false; small.push(i); big.push(still.children.length); still.add(lo); } });
+  return { out, small, big, nw: U.wheels.length };
+}
+function chairFor(r, who) {
+  if (r.who === who) return; r.who = who; (kits[who] || (kits[who] = getHero(who).then((h) => { const alone = !h.parent; if (alone) scene.add(h); poseRest(h); const k = freeze(h); if (alone) scene.remove(h); return k; }))).then((k) => {
+    if (r.who !== who || !r.g.parent) return; if (r.model) r.b.remove(r.model); const c = r.model = k.out.clone(true); c.scale.setScalar(0.92); r.b.add(c); const [still, ...mov] = c.children;
+    r.wheels = mov.slice(0, k.nw).map((h) => h.children[0]); r.flames = mov.slice(k.nw).map((h) => h.children[0]); r.small = k.small.map((i) => still.children[i]); r.big = k.big.map((i) => still.children[i]); r.far = null;
+  }).catch((e) => { console.error(e); delete kits[who]; r.who = ''; });
+}
+function untag(r) { if (r.tag) { r.tag.material.map.dispose(); r.tag.material.dispose(); r.g.remove(r.tag); } }
+function nameTag(r, name, col) {
+  untag(r); const t = tex(512, 112, (c, w, h) => { let fs = 60; c.font = `900 ${fs}px "Unbounded", "Arial Black", sans-serif`; while (c.measureText(name).width > w - 70) c.font = `900 ${fs -= 3}px "Unbounded", "Arial Black", sans-serif`; const tw = c.measureText(name).width + 48; c.fillStyle = 'rgba(8,6,20,.78)'; c.beginPath(); c.roundRect((w - tw) / 2, 8, tw, h - 16, 26); c.fill(); c.strokeStyle = col; c.lineWidth = 6; c.stroke(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(name, w / 2, h / 2 + 4); });
+  r.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false })); r.g.add(r.tag);
+}
+/* one racer for every other person in the room */
+function people(room) {
+  const ids = new Set(room.players.map((p) => p.id)); for (const [id, r] of guests) if (!ids.has(id)) { scene.remove(r.g); untag(r); guests.delete(id); const i = R.indexOf(r); if (i >= 0) R.splice(i, 1); }
+  for (const p of room.players) {
+    const col = colOf(p); if (p.id === NET.id) { me.id = p.id; me.name = p.name; me.col = col; continue; }
+    let r = guests.get(p.id); if (!r) { r = addRacer(p.name, false, col); R.pop(); r.g.children[1].scale.set(0.8, 1.1, 1); r.g.visible = false; r.id = p.id; r.rem = true; r.base = 0.8; r.skill = 1; r.trk = new Track(); guests.set(p.id, r); }
+    const key = p.name + col; if (r.key !== key) { r.key = key; r.name = p.name; r.col = col; nameTag(r, p.name, col); } r.on = p.on; r.mode = p.mode; chairFor(r, p.chair);
+  }
+}
+/* in the room everybody stands on the grid */
+function lobbyGrid(room) { R.length = 0; R.push(me, ...guests.values()); for (const r of SOLO) if (r !== me) r.g.visible = false; room.players.forEach((p, k) => { const r = byId(p.id); if (r) { ready(r, k); r.g.visible = true; } }); }
+function ready(r, k) {
+  const row = Math.floor(k / 2), i = N - 5 - row * 5, lat = (k % 2 ? -1 : 1) * 2.7; at(i, lat, tmp);
+  Object.assign(r, { x: tmp.x, z: tmp.z, h: HD[i], v: 0, steer: 0, idx: i, lap: 0, lat, item: null, roul: 0, ask: 0, boostT: 0, shield: 0, spinT: 0, spinAt: -1e9, stuck: 0, done: false, time: 0, drift: 0, driftT: 0, padT: 0, wrongT: 0, off: lat, offT: rand(2, 5), place: k + 1, useT: 0, finAt: 0, finOk: false }); r.prog = -LEN + i * SEG; if (r.trk) r.trk.clear();
+}
+function putAt(r, s) { r.x = s.x; r.z = s.z; r.h = s.h; r.v = s.v; r.prog = s.prog; r.lap = Math.floor(s.prog / LEN + 1e-4) + 1; r.idx = Math.round((((s.prog % LEN) + LEN) % LEN) / SEG) % N; locate(r); }
+
+/* ---------- a race starts, or I come back into one ---------- */
+function startNet(m) {
+  sound(); const room = NET.room; net.no = m.no || room.no; people(room); R.length = 0; for (const r of [...SOLO, ...guests.values()]) r.g.visible = false; const byNo = (id) => (id === NET.id ? me : id >= BOT0 ? SOLO[id - BOT0 + 1] : guests.get(id)), n = m.bots.length;
+  m.order.forEach((id, k) => { const r = byNo(id); if (!r) return; ready(r, k); r.g.visible = true; R.push(r); if (r !== me && !isBot(r)) r.rem = true; if (isBot(r)) { const j = m.bots.indexOf(id), u = n > 1 ? j / (n - 1) : 0.5; r.base = r.pace = DIFF[m.diff] * (m.link ? 0.985 : 1) + (u - 0.5) * 0.07; r.skill = 1.05 + u * 0.25; r.trk = r.trk || new Track(); r.trk.clear(); } });
+  me.pace = me.base = clickMode() ? 0.93 : 1; me.skill = 1; me.steerIn = 0; if (hero) hero.userData.setMode('relax'); for (const c of coins) { c.t = 0; c.m.visible = true; } for (const k of rockets) scene.remove(k.m); rockets.length = 0;
+  Object.assign(G, { goAt: m.goAt, till: m.till, time: 0, coins: 0, meter: 0, lane: 2, finT: 0, shake: 0, lastCount: 9, state: 'count', menu: false }); hudC.pos = hudC.lap = 0; hudC.coins = -1; hudC.item = 'x'; simNow(NET.room.sim); catchUp(m);
+  if (m.me) { const s = unpack(m.me); if (s) { putAt(me, s); me.off = me.lat; } } if (NET.time() > m.goAt) { G.state = me.done ? 'fin' : 'race'; G.finT = me.done ? 9 : 0; } camH = me.h; net.sent = 0; net.who = '';
+  screen(''); raceUi(); $('#kWait').hidden = $('#kBack').hidden = true; $('#kWho').hidden = false; pauseMode(true);
+}
+/* what the server knows and I may have missed */
+function catchUp(m) {
+  boxes.forEach((b, i) => { b.t = m.boxes[i] / 1000; b.m.visible = b.t <= 0; }); for (const [id, t] of m.fins) { const r = byId(id); if (r) { r.done = r.finOk = true; r.time = t; } } G.till = m.till;
+  for (const [id, ...a] of m.last) { const r = byId(id), s = unpack(a); if (r && s && r.rem && !r.trk.last) { r.trk.add(s, NET.time()); putAt(r, s); } } me.item = m.item; me.ask = 0; if (!me.item) me.roul = 0;
+}
+/* the computer karts are driven here, or somewhere else */
+function simNow(id, l) { const mine = id === NET.id; for (const r of R) if (isBot(r)) { const was = r.rem; r.rem = !mine; if (mine && was) { const b = l && l.find((x) => x.id === r.id); if (b) r.item = b.item; r.ask = 0; r.useT = rand(1, 3); r.off = clamp(r.lat, -4.6, 4.6); r.offT = rand(1, 3); r.stuck = 0; } else if (!mine && !was && r.trk) r.trk.clear(); } }
+
+/* ---------- the others: smooth, and driven on along the road to where they are right now ---------- */
+function follow(r, dt) {
+  const k = r.trk && r.trk.at(G.now, net.k); r.spinT = Math.max(0, r.spinT - dt); if (!k) { r.v = 0; return; }
+  /* no news for a while (a bad connection): it rolls on for a second, then slows down and waits */
+  const old = k.ahead > 1600, late = clamp(k.ahead - 1000, 0, 600) / 1000, age = clamp(k.ahead, 0, 1000) / 1000 + late - late * late / 1.2, v = k.v * (1 - late / 0.6), s0 = ((k.prog % LEN) + LEN) % LEN, i0 = Math.round(s0 / SEG) % N, dx = k.x - PX[i0], dz = k.z - PZ[i0], e = wrap(k.h - HD[i0]);
+  const wl = clamp(dx * LX[i0] + dz * LZ[i0] + k.v * Math.sin(e) * Math.min(age, 0.2), -WALL, WALL), goal = Math.round(k.prog / SEG) * SEG + dx * Math.sin(HD[i0]) + dz * Math.cos(HD[i0]) + k.v * Math.cos(e) * age, d = goal - r.prog, far = Math.abs(d) > 60;
+  /* a mistake is worked off along the road: a bit faster or slower than real, never a jump and never backwards */
+  const prog = far ? goal : r.prog + v * Math.cos(e) * dt + clamp((d - v * Math.cos(e) * dt) * (1 - Math.exp(-dt * 12)), -Math.max(v * 0.8, 2) * dt, Math.max(16, d * 1.8) * dt), lat = far ? wl : lerp(r.lat, wl, 1 - Math.exp(-dt * 10));
+  const f = (((prog % LEN) + LEN) % LEN) / SEG, i = Math.floor(f) % N, j = (i + 1) % N, u = f - Math.floor(f), h = wrap(HD[i] + wrap(HD[j] - HD[i]) * u + e * (1 - late / 0.6));
+  r.x = lerp(PX[i] + LX[i] * lat, PX[j] + LX[j] * lat, u); r.z = lerp(PZ[i] + LZ[i] * lat, PZ[j] + LZ[j] * lat, u); r.h = far ? h : wrap(r.h + wrap(h - r.h) * (1 - Math.exp(-dt * 13)));
+  r.v = v; r.steer = k.steer; r.lat = lat; r.prog = prog; r.idx = Math.round(f) % N; r.lap = Math.floor(prog / LEN) + 1; r.boostT = k.f & F.boost && !old ? 0.2 : 0; r.shield = k.f & F.shield ? 1 : 0; r.drift = k.f & F.left ? -1 : k.f & F.right ? 1 : 0;
+  if (k.f & F.spin && r.spinT <= 0 && G.now - r.spinAt > 2200) { r.spinT = 1.15; r.spinAt = G.now; } if (old) r.spinT = 0;
+}
+const auto = () => G.net && (G.menu || document.hidden);
+function netGap(r) { let lo = 1e9, hi = -1e9; for (const o of R) if (!isBot(o)) { lo = Math.min(lo, o.prog); hi = Math.max(hi, o.prog); } return r.prog - hi > 70 ? 71 : r.prog - lo < -70 ? -71 : 0; }
+function netSend() {
+  const T = G.now; if (!NET.online || !['count', 'race', 'fin'].includes(G.state) || T - net.sent < (G.state === 'count' ? 400 : SEND_MS)) return; net.sent = T;
+  const fl = (r) => (r.boostT > 0 ? F.boost : 0) | (r.shield > 0 ? F.shield : 0) | (r.spinT > 0 ? F.spin : 0) | (r.drift < 0 ? F.left : r.drift > 0 ? F.right : 0) | (r.isP && auto() ? F.auto : 0); NET.send({ t: 's', a: pack(T, me, fl(me)) });
+  if (NET.sim) { const l = R.filter((r) => isBot(r) && !r.rem).map((r) => [r.id, ...pack(T, r, fl(r))]); if (l.length) NET.send({ t: 'b', l }); }
+  /* the finish must arrive, also over a bad connection */
+  for (const r of R) if (r.finAt && !r.finOk && !r.rem && T - (r.finTry || 0) > 900) { r.finTry = T; NET.send({ t: 'fin', id: r.id, at: r.finAt }); }
+}
+function netCross(r) { r.finAt = Math.round(G.now - clamp((r.prog - LAPS * LEN) / Math.max(r.v, 8), 0, 0.1) * 1000); r.time = (r.finAt - G.goAt) / 1000; r.finTry = 0; r.finOk = false; }
+/* a slow or hidden page catches up in small steps, so every kart keeps its speed */
+function netRun() { const w = performance.now(), gap = Math.min(3, (w - last) / 1000), n = Math.max(1, Math.ceil(gap / 0.05)), T = NET.time(); last = w; for (let i = 1; i <= n && G.net; i++) { G.now = T - (n - i) * gap / n * 1000; tick(gap / n); netSend(); } }
+/* a page in the background draws nothing: a timer and the messages of the others keep its race going */
+const hiddenRun = () => { if (G.net && document.hidden && performance.now() - last > 60) netRun(); }; setInterval(hiddenRun, 500);
+
+/* ---------- items ---------- */
+function netBox(r, i) { r.ask = G.now; if (r.isP) r.roul = 1.1; NET.send({ t: 'box', id: r.id, i }); }
+const asking = (r) => r.ask && G.now - r.ask < 1500;
+function netUse(r) { const k = r.item, t = k === 'rocket' && ahead(r); net.shots = (net.shots + 1) % 1e8; r.item = null; const m = { t: 'use', id: r.id, k, n: net.shots * 10 + (NET.id % 10), at: Math.round(G.now), x: +r.x.toFixed(2), z: +r.z.toFixed(2), prog: +r.prog.toFixed(2), lat: +r.lat.toFixed(2), to: t ? t.id : 0 }; NET.send(m); used(r, m); }
+function used(r, m) {
+  const k = m.k; if (k === 'nitro') { if (!r.rem) r.boostT = Math.max(r.boostT, 2.5); if (r.isP) { play('surge', 0.8); banner('NITRO', ITEM.nitro.say); } }
+  else if (k === 'shield') { if (!r.rem) r.shield = 12; if (r.isP) { play('pick', 0.9); banner('SHIELD', ITEM.shield.say); } }
+  else if (k === 'wave') { waveRing(m.x, m.z); for (const o of R) if (o !== r && !o.rem && Math.hypot(o.x - m.x, o.z - m.z) < 18) netHit(o, r, m.n); if (near(r)) play('boom', 0.6, 1.5); if (r.isP) { flash('#ff2bd6'); G.shake = 0.5; } }
+  else { const g = new THREE.Mesh(rocketGeo, rocketMat); scene.add(g); rockets.push({ m: g, owner: r, target: byId(m.to), n: m.n, at: m.at, p0: m.prog + 3, prog: m.prog + 3, last: m.prog + 3, lat: m.lat, life: 5 }); if (near(r)) play('rocket', r.isP ? 0.8 : 0.4); if (m.to === NET.id && !me.done) banner('ROCKET!', 'BEHIND YOU'); }
+}
+function netHit(r, by, n) { NET.send({ t: 'hit', id: r.id, n, e: hit(r, by) }); }
+
+/* ---------- messages ---------- */
+NET.on('room', (room) => { if (!G.net) return; people(room); if (room.phase !== 'race' && G.state === 'menu') lobbyGrid(room); drawRoom(); })
+  .on('welcome', (m, again) => {
+    const room = m.room, mid = ['count', 'race', 'fin'].includes(G.state); G.net = true; document.body.classList.add('k-net'); $('#kBack').hidden = true; if (document.hidden) NET.send({ t: 'away', v: true });
+    if (m.race && m.race.order.includes(m.id)) { if (again && mid && net.no === room.no) { people(room); simNow(room.sim); catchUp(m.race); } else startNet(m.race); return; }
+    if (again && mid && room.phase === 'end' && room.no === net.no) return netEnd(room.res); if (again && G.state === 'over') return drawRoom(); toLobby();
+  })
+  .on('go', (m) => startNet(m))
+  .on('s', (m) => { const r = guests.get(m.i), s = unpack(m.a); if (r && s) r.trk.add(s, NET.time()); hiddenRun(); })
+  .on('b', (m) => { for (const [id, ...a] of m.l) { const r = SOLO[id - BOT0 + 1], s = unpack(a); if (r && r.rem && r.trk && s) r.trk.add(s, NET.time()); } hiddenRun(); })
+  .on('sim', (m) => { if (G.net && G.state !== 'menu' && G.state !== 'over') simNow(m.id, m.l); })
+  .on('box', (m) => { const b = boxes[m.i], r = byId(m.id); if (!b || !r) return; if (b.m.visible) burst(b.x, 1.3, b.z, 0xffd23a, 18, 8, 0.5); b.t = BOX_MS / 1000; b.m.visible = false; r.item = m.k; r.ask = 0; r.useT = rand(1, 4.5); })
+  .on('nobox', (m) => { const r = byId(m.id); if (r) { r.ask = 0; if (r.isP) r.roul = 0; } })
+  .on('use', (m) => { const r = byId(m.id); if (r) { r.item = null; used(r, m); } })
+  .on('hit', (m) => { const r = byId(m.id), i = rockets.findIndex((k) => k.n === m.n); if (i >= 0) { scene.remove(rockets[i].m); rockets.splice(i, 1); } if (r && r.rem) { hit(r, byId(m.by), m.e); r.spinAt = G.now; } })
+  .on('fin', (m) => { const r = byId(m.id); if (!r) return; r.done = r.finOk = true; r.time = m.time; if (m.till) G.till = m.till; })
+  .on('left', (m) => { const r = byId(m.id); if (r) burst(r.x, 1.2, r.z, 0xffffff, 30, 8, 0.6); })
+  .on('end', (m) => { if (G.state !== 'menu') netEnd(m.res); })
+  .on('status', (s, why) => { if (s === 'back') { $('#kBack').hidden = false; drawRoom(); } else if (s === 'off' && G.net) leaveNet(why); });
+
+/* ---------- screens ---------- */
+function screen(id) { for (const s of ['menu', 'pause', 'end', 'online', 'lobby']) $('#' + s).hidden = s !== id; clearInterval(net.list); if (id === 'online') { drawList(); net.list = setInterval(drawList, 3000); } }
+const say = (s) => { $('#onMsg').textContent = s; };
+const WHY = { full: 'That room is full. Pick another one.', busy: 'All rooms are taken right now. Join one from the list or try again in a minute.', failed: 'Could not reach the race server. Try again.', lost: 'The connection was lost.', idle: 'The room was closed because nothing happened for a while.', replaced: 'You opened this room in another window.', 'old version': 'The game was updated. Reload the page.', 'bad code': 'A room code has four letters or digits.', 'too fast': 'The connection was closed.', 'bad data': 'The connection was closed.' };
+function openOnline() { sound(); say(''); screen('online'); wear(); drawMe(); }
+function drawMe() { const c = myChair(); for (const b of document.querySelectorAll('[data-chair]')) b.setAttribute('aria-checked', b.dataset.chair === c); $('#nameRow').hidden = !!fixedName(); if (document.activeElement !== $('#inName')) $('#inName').value = store.get('dmr.kart.name') || ''; }
+function setChair(c) { if (G.mode === 'link') { G.chair = c; if (!AS) try { localStorage.setItem('dmr.chair', c); } catch (e) { /* private mode */ } } else { G.chairKb = c; store.set('dmr.kart.chair', c); } wear(); drawMe(); labels(); if (NET.in) NET.send({ t: 'opts', chair: c, name: myName() }); }
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+async function drawList() {
+  if (document.hidden) return; const l = await NET.rooms(), box = $('#roomList'); if ($('#online').hidden) return; if (!l) return box.replaceChildren(el('p', 'The race server does not answer. Trying again…')); if (!l.rooms.length) return box.replaceChildren(el('p', 'No open rooms right now. Create one and send the link.'));
+  box.replaceChildren(...l.rooms.sort((a, b) => (a.phase === 'race') - (b.phase === 'race') || (a.n >= a.max) - (b.n >= b.max)).map((r) => { const b = el('button', undefined, 'k-room'), full = r.n >= r.max; b.type = 'button'; b.disabled = full; b.append(el('b', `${r.host || 'Room'}'s race`), el('span', `${r.n} of ${r.max} · ${r.fill ? 'with rivals' : r.n > 2 ? 'only people' : '1v1'} · ${r.phase === 'race' ? 'racing now' : 'waiting'}`), el('i', full ? 'FULL' : 'JOIN')); b.addEventListener('click', () => enter(() => NET.join(r.code, meNow()))); return b; }));
+}
+async function enter(f) { if (net.asked) return; net.asked = 1; sound(); say('Connecting…'); try { await f(); } catch (e) { G.net = false; if ($('#online').hidden) screen('online'); drawMe(); say(WHY[e.message] || WHY.failed); } net.asked = 0; }
+function toLobby() { G.state = 'menu'; G.menu = false; ui.hud.hidden = true; document.body.classList.remove('playing'); $('#lobLink').textContent = ''; wear(); people(NET.room); lobbyGrid(NET.room); screen('lobby'); drawRoom(); }
+const linkOf = (billy) => { const u = new URL(location.pathname, location.origin); u.searchParams.set('room', NET.code); if (Q.get('srv')) u.searchParams.set('srv', Q.get('srv')); if (billy) u.searchParams.set('as', 'billy'); return u.href; };
+async function copy(btn, text) { const was = btn.dataset.t || (btn.dataset.t = btn.textContent); let ok = false; try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { const t = el('textarea'); t.value = text; document.body.append(t); t.select(); try { ok = document.execCommand('copy'); } catch (x) { /* the link is shown below */ } t.remove(); } $('#lobLink').textContent = text; btn.textContent = ok ? 'Copied ✓' : 'The link is below'; clearTimeout(btn.tm); btn.tm = setTimeout(() => { btn.textContent = was; }, 1800); }
+const MODES = { link: 'Neuralink', kb: 'Keyboard', touch: 'Touch' };
+/* the big button: I am ready. It says who is still missing */
+function readyText(room, alone, go) {
+  const m = NET.self, on = room.players.filter((p) => p.on), miss = on.filter((p) => !p.ready && p.id !== NET.id).map((p) => p.name.toUpperCase()), s = room.startAt ? Math.max(0, Math.ceil((room.startAt - NET.time()) / 1000)) : 0; if (NET.status === 'back') return 'RECONNECTING…'; if (room.phase === 'race') return 'RACE RUNNING…';
+  if (m && m.ready) return `READY ✓ WAITING FOR ${on.length < 2 ? 'A SECOND PLAYER' : miss.length === 1 ? miss[0] : miss.length + ' PLAYERS'}${s ? ' · ' + s : ''}`; return on.length < 2 && room.fill ? alone : s ? `${go} · ${s}` : go;
+}
+function drawRoom() {
+  const room = NET.room, m = NET.self; if (!room || !m || !G.net) return; const host = NET.host, n = room.players.length, big = (g, a, b) => { g.textContent = readyText(room, a, b); g.disabled = room.phase === 'race' || !NET.online; g.classList.toggle('is-on', m.ready); };
+  if (!$('#lobby').hidden) {
+    $('#lobCode').textContent = room.code; $('#lobKick').textContent = room.phase === 'race' ? 'A RACE IS RUNNING · YOU ARE IN THE NEXT ONE' : `ROOM · ${n} OF ${SEATS}`; $('#btnBilly').hidden = !(m.mode === 'link' && m.chair !== 'billy');
+    $('#lobList').replaceChildren(...room.players.map((p) => { const li = el('li', undefined, p.ready ? 'is-ready' : ''); li.style.setProperty('--c', colOf(p)); li.append(el('b', p.name + (p.id === NET.id ? ' (you)' : '')), el('span', `${p.chair === 'billy' ? "Billy's chair" : "Zach's chair"} · ${MODES[p.mode]}${p.id === room.host ? ' · host' : ''}${p.wins ? ' · ' + p.wins + (p.wins > 1 ? ' wins' : ' win') : ''}`), el('i', !p.on ? 'RECONNECTING' : p.in && room.phase === 'race' ? 'RACING' : p.ready ? 'READY ✓' : p.away ? 'AWAY' : 'NOT READY')); return li; }));
+    $('#lobList').classList.toggle('is-many', n > 4); if (n < 2) $('#lobList').append(el('li', 'Send the link to bring a friend.', 'is-bots'));
+    for (const b of document.querySelectorAll('[data-fill]')) { const on = b.dataset.fill === '1'; b.setAttribute('aria-checked', on === room.fill); b.disabled = !host || room.phase === 'race'; } $('#usName').textContent = n > 2 ? 'ONLY US' : '1v1'; $('#usHow').textContent = n > 2 ? `${n} people, no computer karts` : n === 2 ? `${room.players[0].name} against ${room.players[1].name}, nobody else` : 'Two people, no computer karts'; $('#botHow').textContent = `Filled up to ${SEATS} karts, level: ${room.diff}`;
+    $('#btnLevel').textContent = `Rivals: ${room.diff}`; $('#btnLevel').hidden = !room.fill; $('#btnPub').textContent = room.pub ? 'Room: in the open list' : 'Room: only with the link'; $('#btnLevel').disabled = !host || room.phase === 'race'; $('#btnPub').disabled = !host; $('#lobHost').textContent = host ? '' : `${(room.players.find((p) => p.id === room.host) || {}).name || 'The host'} picks the kind of race.`;
+    for (const b of document.querySelectorAll('[data-chair]')) b.setAttribute('aria-checked', b.dataset.chair === m.chair); big($('#btnReady'), 'START ALONE', 'READY');
+  }
+  if (!$('#end').hidden) big($('#btnAgain'), 'RACE AGAIN', 'REMATCH');
+}
+setInterval(() => { if (G.net && NET.room && NET.room.startAt) drawRoom(); }, 500);
+const flip = () => { sound(); const m = NET.self; if (m) NET.send({ t: 'ready', v: !m.ready }); };
+/* who is where, top right */
+function drawWho() {
+  const T = ranking().map((r) => { const g = guests.get(r.id); return [r.place, r.col, r.isP ? 'YOU' : r.name, r.done ? fmtT(r.time) : g && !g.on ? 'reconnecting' : '', r.isP, isBot(r)]; }), key = JSON.stringify(T); if (key !== net.who) { net.who = key; $('#kWho').replaceChildren(...T.map(([p, c, n, t, y, b]) => { const li = el('li', undefined, y ? 'is-me' : b ? 'is-bot' : ''); li.style.setProperty('--c', c); li.append(el('b', p), el('span', n), el('i', t)); return li; })); }
+  const wait = $('#kWait'), left = G.till ? Math.max(0, Math.ceil((G.till - G.now) / 1000)) : 0, miss = R.filter((r) => !isBot(r) && !r.done).map((r) => r.name), show = left > 0 && miss.length > 0 && (!me.done || G.finT > 2.2), text = me.done ? `Waiting for ${miss.length === 1 ? miss[0] : miss.length + ' racers'} · ${left} s` : `The race ends in ${left} s`; wait.hidden = !show; if (show && wait.textContent !== text) wait.textContent = text;
+}
+function endMode(on) { $('#btnMenu').textContent = on ? 'Leave the room' : 'Change mode'; $('#btnRoom').hidden = !on; $('#eDuel').hidden = true; $('#btnAgain').disabled = false; $('#btnAgain').classList.remove('is-on'); if (!on) { $('#btnAgain').textContent = 'RACE AGAIN';  } }
+/* the order comes from the server: the same on every screen. Two people = a duel with the gap and the running score */
+function netEnd(res) {
+  G.state = 'over'; G.menu = false; for (const r of R) { r.rem = false; r.done = true; r.base = r.base || 0.8; r.off = clamp(r.lat, -4.6, 4.6); } const mine = res.findIndex((r) => r.id === NET.id), M = res[mine], place = mine + 1; G.place = place || res.length; G.of = res.length; if (M && M.time) me.time = M.time; endMode(true);
+  $('#ePlace').textContent = ord(G.place); $('#eTime').textContent = M && M.time ? fmtT(M.time) : '—'; $('#eCoins').textContent = G.coins; $('#endTitle').textContent = !M || !M.time ? 'TIME IS UP' : place === 1 ? 'YOU WIN' : place <= 3 && res.length > 3 ? 'PODIUM' : 'FINISHED'; $('#endKicker').textContent = `ROOM ${NET.code}${G.mode === 'link' ? ' · NEURALINK MODE' : ''}`;
+  $('#eList').replaceChildren(...res.map((r, i) => { const li = el('li', undefined, (r.id === NET.id ? 'is-me' : '') + (r.id < BOT0 ? ' is-man' : '')); li.append(el('b', i + 1), el('span', r.id >= BOT0 ? botName(r.id) : r.name), el('span', r.time ? fmtT(r.time) : r.est ? '~' + fmtT(r.est) : 'not finished')); return li; })); $('#eList').style.setProperty('--rows', Math.max(1, Math.ceil(res.length / 2))); $('#endMsg').textContent = 'Same room, one click: rematch.';
+  const two = res.filter((r) => r.id < BOT0); if (two.length === 2) { const [a, b] = two, gap = a.time && b.time ? `${(b.time - a.time).toFixed(2)} s ahead of ${b.name}` : a.time ? `${b.name} did not finish` : 'nobody finished', d = $('#eDuel'), L = [...two].sort((x, y) => x.id - y.id); d.hidden = false; d.replaceChildren(el('small', a.time ? `${a.name} beats ${b.name}` : 'No winner'), el('b', `${L[0].name}  ${L[0].wins} : ${L[1].wins}  ${L[1].name}`), el('span', gap)); if (res.length === 2 && a.time) $('#endTitle').textContent = a.id === NET.id ? 'YOU WIN' : `${a.name.toUpperCase()} WINS`; }
+  ui.hud.hidden = true; document.body.classList.remove('playing'); screen('end'); drawRoom(); play(place === 1 || (place && place <= 3 && res.length > 3) ? 'surge' : 'lose', 0.6);
+}
+function leaveNet(why) {
+  G.net = false; NET.leave(); G.menu = false; document.body.classList.remove('k-net'); for (const r of guests.values()) { scene.remove(r.g); untag(r); } guests.clear(); R.length = 0; R.push(...SOLO); for (const r of SOLO) { r.rem = false; r.g.visible = true; } me.id = 0;
+  $('#kWho').hidden = $('#kWait').hidden = $('#kBack').hidden = true; endMode(false); pauseMode(false); screen('menu'); toMenu(); if (why !== undefined) { screen('online'); drawMe(); say(WHY[why] || ''); } wear(); labels();
+}
+function netMenu(on) { if (!['count', 'race', 'fin'].includes(G.state)) return; G.menu = on; ui.pause.hidden = !on; }
+/* online the pause window is only a menu */
+function pauseMode(on) { $('#pauseTitle').textContent = on ? 'MENU' : 'PAUSED'; $('#pauseNote').hidden = !on; $('#btnRestart').hidden = on; $('#btnResume').textContent = on ? 'BACK TO THE RACE' : 'RESUME'; $('#btnMenuP').textContent = on ? 'Leave the room' : 'Change mode'; }
+
+$('#btnOnline').addEventListener('click', openOnline); $('#btnOnBack').addEventListener('click', () => { screen('menu'); wear(); labels(); });
+$('#btnCreate').addEventListener('click', () => enter(() => NET.join(newCode(), meNow()))); $('#btnQuick').addEventListener('click', () => enter(() => NET.quick(meNow()))); { const typed = () => enter(() => NET.join($('#inCode').value, meNow())); $('#btnCode').addEventListener('click', typed); $('#inCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') typed(); }); }
+$('#inName').addEventListener('change', () => { store.set('dmr.kart.name', $('#inName').value.replace(/[^A-Za-z0-9_ .\-]/g, '').trim().slice(0, 16) || 'Roller' + Math.floor(100 + Math.random() * 900)); drawMe(); });
+for (const b of document.querySelectorAll('[data-chair]')) b.addEventListener('click', () => setChair(b.dataset.chair)); for (const b of document.querySelectorAll('[data-fill]')) b.addEventListener('click', () => NET.send({ t: 'opts', fill: b.dataset.fill === '1' }));
+$('#btnReady').addEventListener('click', flip); $('#btnLeave').addEventListener('click', () => leaveNet('')); $('#btnRoom').addEventListener('click', toLobby); $('#btnLink').addEventListener('click', (e) => copy(e.currentTarget, linkOf(false))); $('#btnBilly').addEventListener('click', (e) => copy(e.currentTarget, linkOf(true)));
+$('#btnLevel').addEventListener('click', () => NET.send({ t: 'opts', diff: cycle(DIFF, NET.room.diff) })); $('#btnPub').addEventListener('click', () => NET.send({ t: 'opts', pub: !NET.room.pub })); $('#btnChair').addEventListener('click', () => setChair(G.chair === 'billy' ? 'zach' : 'billy'));
+addEventListener('visibilitychange', () => { if (G.net) NET.send({ t: 'away', v: document.hidden }); });
+
+/* ---------- the hero: Zach or Billy ---------- */
+const heroes = {}, getHero = (who) => heroes[who] || (heroes[who] = loadHero(who).then((h) => { h.rotation.order = 'YXZ'; h.scale.setScalar(0.92); for (const m of h.userData.muzzles) { let g = m; while (g.parent && !g.parent.isBone) g = g.parent; g.visible = false; } h.userData.setMode('relax'); return h; }, (e) => { delete heroes[who]; throw e; }));
+function armsOf(h) { const bn = (n) => h.getObjectByName(n), a = { l: [bn('upperarm_l'), bn('lowerarm_l'), bn('hand_l')], r: [bn('upperarm_r'), bn('lowerarm_r'), bn('hand_r')] }; a.all = a.l.concat(a.r); return a.all.some((b) => !b) ? null : a; }
+/* hands on the armrests, for the frozen copies */
+function poseRest(h) { const was = [hero, arms], mode = h.userData.mode; hero = h; arms = armsOf(h); h.userData.setMode('relax'); if (was[0] === h) armsBack(); h.userData.tick(0); armsKeep(); restArms(); h.updateMatrixWorld(true); h.userData.setMode(mode); [hero, arms] = was; }
+/* put me into the chosen chair */
+let wearing = '';
+function wear() {
+  const who = myChair(); if (!G.net) { me.name = who === 'billy' ? 'BILLY' : 'DEADMANROLLN'; me.col = who === 'billy' ? RED : CYAN; } if (who === wearing) return Promise.resolve(); wearing = who;
+  return getHero(who).then((h) => { if (wearing !== who || hero === h) return; if (hero) me.b.remove(hero); hero = h; me.b.add(h); arms = armsOf(h); if (arms) armsKeep(); }).catch((e) => { wearing = ''; if (!hero) throw e; console.error(e); });
+}
+labels(); grid(); requestAnimationFrame(frame);
+Promise.all([wear(), sceneryReady]).then(() => {
+  G.state = 'menu'; $('#btnPlay').disabled = $('#btnOnline').disabled = false; $('#loadNote').textContent = 'Ready. Three laps, eight racers.';
+  if (Q.get('room')) { openOnline(); enter(() => NET.join(Q.get('room'), meNow())); } else if (Q.get('online') === '1') openOnline(); })
   .catch((e) => { console.error(e); $('#loadNote').textContent = 'Could not load the game. Reload the page to try again.'; });
 
-window.__kart = { G, R, me, keys, tick, start, finish, useItem, rescue, LEN, N, CURV, PX, PZ, camera, scene, renderer, get hero() { return hero; } };
+window.__kart = { NET, guests, kits, netRun, G, R, me, keys, tick, start, finish, useItem, rescue, LEN, N, CURV, PX, PZ, camera, scene, renderer, get hero() { return hero; } };

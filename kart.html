@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Rolln GP — the $DMR kart race</title>
-<meta name="description" content="A three-lap kart race starring DeadManRolln in his rocket chair against seven karts. Steer with the cursor alone, or with three clicks.">
+<meta name="description" content="A three-lap kart race starring DeadManRolln in his rocket chair against seven karts. Steer with the cursor alone, or with three clicks. Alone, 1v1 or online with friends.">
 <meta name="theme-color" content="#05030d">
 <link rel="icon" href="assets/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -19,7 +19,7 @@
 
 <!-- HUD -->
 <div id="khud" hidden>
-  <div class="k-pos"><b id="kPos">8</b><sup id="kOrd">th</sup><span>/ 8</span></div>
+  <div class="k-pos"><b id="kPos">8</b><sup id="kOrd">th</sup><span id="kOf">/ 8</span></div>
   <div class="k-top">
     <div class="k-lap">LAP <b id="kLap">1</b>/3</div>
     <div class="k-time" id="kTime">0:00.00</div>
@@ -32,6 +32,9 @@
   <div class="k-wrong" id="kWrong" hidden>WRONG WAY</div>
   <div class="k-steer" id="kSteer" hidden><span class="k-steer__mid"></span><i id="kSteerDot"></i><small>MOVE THE CURSOR LEFT OR RIGHT TO STEER</small></div>
   <div class="k-lanes" id="kLanes" hidden><i></i><i></i><i></i><i></i><i></i><small>LEFT CLICK = LANE LEFT · WHEEL CLICK = ITEM · RIGHT CLICK = LANE RIGHT</small></div>
+  <ol class="k-who" id="kWho" hidden></ol>
+  <div class="k-wait" id="kWait" hidden></div>
+  <div class="k-wait k-wait--back" id="kBack" hidden>Reconnecting…</div>
   <div class="k-flash" id="kFlash"></div>
 </div>
 
@@ -41,7 +44,7 @@
   <div class="ov__in">
     <p class="kicker">NEURAL LINK // GAME MODE</p>
     <h1><span>ROLLN</span><em>GP</em></h1>
-    <p class="sub">Three laps, seven karts and one rocket chair. Grab the item boxes, hit the boost pads and roll past every one of them.</p>
+    <p class="sub">Three laps, seven karts and one rocket chair. Grab the item boxes, hit the boost pads and roll past every one of them. Alone, 1v1, or online with up to eight people.</p>
     <div class="modes" role="radiogroup" aria-label="Controls">
       <button class="mode" data-mode="link" role="radio">
         <b>NEURALINK MODE</b>
@@ -55,6 +58,7 @@
       </button>
     </div>
     <div class="row k-opts" id="linkOpts">
+      <button type="button" class="alt k-big" id="btnChair">Chair: DeadManRolln</button>
       <button type="button" class="alt" id="btnCtl">Steering: cursor</button>
       <button type="button" class="alt" id="btnSens">Sensitivity: normal</button>
     </div>
@@ -63,15 +67,70 @@
       <button type="button" class="alt" id="btnMusicMenu">♪ Music: on</button>
       <span class="alt k-bestpill">BEST <b id="menuBest">—</b></span>
     </div>
-    <button class="go" id="btnPlay" disabled>START RACE</button>
+    <div class="k-gos"><button class="go" id="btnPlay" disabled>START RACE</button><button class="go go--net" id="btnOnline" disabled>RACE ONLINE</button></div>
     <p class="fine" id="loadNote">Building the track…</p>
+  </div>
+</section>
+
+<!-- ONLINE: find a room -->
+<section class="ov" id="online" hidden>
+  <div class="ov__in">
+    <button type="button" class="alt k-big k-back" id="btnOnBack">← Back</button>
+    <p class="kicker">ROLLN GP // ONLINE</p>
+    <h2>RACE ONLINE</h2>
+    <div class="k-two">
+    <div class="modes k-chairs" role="radiogroup" aria-label="Your chair">
+      <button type="button" class="mode k-zach" data-chair="zach" role="radio"><b>DEADMANROLLN</b><span>Rocket chair in cyan and pink</span></button>
+      <button type="button" class="mode k-billy" data-chair="billy" role="radio"><b>BILLY</b><span>Graphite chair in scarlet red</span></button>
+    </div>
+    <div class="k-gos k-acts">
+      <button type="button" class="go" id="btnCreate">CREATE A ROOM</button>
+      <button type="button" class="go go--net" id="btnQuick">QUICK RACE</button>
+    </div>
+    </div>
+    <p class="k-msg" id="onMsg" role="status"></p>
+    <h3 class="k-h3">OPEN ROOMS</h3>
+    <div class="k-rooms" id="roomList"><p>Looking for rooms…</p></div>
+    <div class="row k-type">
+      <label id="nameRow">Name <input id="inName" maxlength="16" autocomplete="off" spellcheck="false"></label>
+      <label>Room code <input id="inCode" maxlength="4" autocomplete="off" spellcheck="false" placeholder="optional"></label>
+      <button type="button" class="alt k-big" id="btnCode">Join with code</button>
+    </div>
+  </div>
+</section>
+
+<!-- ONLINE: the room -->
+<section class="ov" id="lobby" hidden>
+  <div class="ov__in">
+    <p class="kicker" id="lobKick">ROOM</p>
+    <h2 class="k-code" id="lobCode">----</h2>
+    <ul class="k-people" id="lobList"></ul>
+    <div class="modes k-chairs" role="radiogroup" aria-label="Kind of race">
+      <button type="button" class="mode k-kind" data-fill="0" role="radio"><b id="usName">1v1</b><span id="usHow">Two people, no computer karts</span></button>
+      <button type="button" class="mode k-kind" data-fill="1" role="radio"><b>WITH COMPUTER RIVALS</b><span id="botHow">Filled up to 8 karts</span></button>
+    </div>
+    <button type="button" class="go k-ready" id="btnReady">READY</button>
+    <div class="row">
+      <button type="button" class="alt k-big" id="btnLink">Copy the room link</button>
+      <button type="button" class="alt k-big k-red" id="btnBilly" hidden>Copy Billy's link</button>
+      <button type="button" class="alt k-big" id="btnLevel">Rivals: normal</button>
+      <button type="button" class="alt k-big" id="btnPub">Room: in the open list</button>
+      <button type="button" class="alt k-big" id="btnLeave">Leave the room</button>
+    </div>
+    <p class="fine k-link" id="lobLink"></p>
+    <div class="modes k-chairs" role="radiogroup" aria-label="Your chair">
+      <button type="button" class="mode k-zach" data-chair="zach" role="radio"><b>DEADMANROLLN</b><span>Rocket chair in cyan and pink</span></button>
+      <button type="button" class="mode k-billy" data-chair="billy" role="radio"><b>BILLY</b><span>Graphite chair in scarlet red</span></button>
+    </div>
+    <p class="fine" id="lobHost"></p>
   </div>
 </section>
 
 <!-- PAUSE -->
 <section class="ov ov--dim" id="pause" hidden>
   <div class="ov__in ov__in--sm">
-    <h2>PAUSED</h2>
+    <h2 id="pauseTitle">PAUSED</h2>
+    <p class="k-endmsg" id="pauseNote" hidden>The race goes on. Your chair rolls by itself while this menu is open.</p>
     <button class="go" id="btnResume">RESUME</button>
     <div class="row">
       <button class="alt" id="btnRestart">Restart</button>
@@ -88,16 +147,18 @@
   <div class="ov__in ov__in--sm">
     <p class="kicker" id="endKicker">RACE OVER</p>
     <h2 id="endTitle">FINISHED</h2>
+    <div class="k-duel" id="eDuel" hidden></div>
     <div class="stats"><div><b id="ePlace">1st</b><span>place</span></div><div><b id="eTime">0:00.00</b><span>time</span></div><div><b id="eCoins">0</b><span>coins</span></div></div>
     <ol class="k-results" id="eList"></ol>
     <p class="k-endmsg" id="endMsg"></p>
     <button class="go" id="btnAgain">RACE AGAIN</button>
     <div class="row">
       <button class="alt alt--x" id="btnShare">Share on X</button>
+      <button class="alt" id="btnRoom" hidden>Room settings</button>
       <button class="alt" id="btnMenu">Change mode</button>
       <a class="alt" href="/play">All games</a>
     </div>
-    <div class="row">
+    <div class="row k-site">
       <a class="alt" href="https://pump.fun/coin/63hc4n3M1wjJCie9Ri1t78971Ky51uH3MBkr1dYBpump" target="_blank" rel="noopener">Buy $DMR</a>
       <a class="alt" href="/">Back to site</a>
     </div>

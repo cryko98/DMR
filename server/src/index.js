@@ -3,7 +3,8 @@
 import { island, Accounts, Island } from './island.js';
 import { Cup, Heat } from './cup.js';
 import { duel, Duel } from './duel.js';
-export { Accounts, Island, Cup, Heat, Duel };
+import { kart, Kart } from './kart.js';
+export { Accounts, Island, Cup, Heat, Duel, Kart };
 const MAX_ROOMS = 5, ROOM_TTL = 180000, MAX_PLAYERS = 10, MAX_BYTES = 8192, MAX_MSGS_PER_SEC = 40, SILENT_MS = 12000, AWAY_MS = 30000;
 const ORIGINS = [/^https:\/\/(www\.)?deadmanrolln\.fun$/, /^https:\/\/dmr-[a-z0-9-]+\.vercel\.app$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 const BAD = ['fuck', 'shit', 'nigg', 'fag', 'cunt', 'bitch', 'rape', 'hitler', 'nazi', 'kike', 'retard', 'whore', 'slut', 'dick', 'cock', 'pussy'];
@@ -15,6 +16,7 @@ export default {
     const origin0 = req.headers.get('Origin') || '', cors = ORIGINS.some((r) => r.test(origin0)) ? { 'Access-Control-Allow-Origin': origin0, Vary: 'Origin' } : {};
     if (url.pathname.startsWith('/island/')) return island(req, env, url, cors);
     if (url.pathname.startsWith('/duel/')) return duel(req, env, url, cors);
+    if (url.pathname.startsWith('/kart/')) return kart(req, env, url, cors);
     if (url.pathname === '/rooms') { /* the open rooms, for the menu */ const list = await (await env.REGISTRY.get(env.REGISTRY.idFromName('all')).fetch('https://reg/list')).text(); return new Response(list, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors } }); }
     if (!m) return new Response('DMR rooms: ok', { status: 200 });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected a websocket', { status: 426 });
@@ -44,18 +46,20 @@ export class Registry {
 
 export class Room {
   constructor(state, env) { this.env = env; this.code = ''; this.touched = Date.now(); this.clients = new Map(); this.next = 1; this.host = 0; this.phase = 'lobby'; this.opts = null; }
-  list() { return [...this.clients.values()].map((c) => ({ id: c.id, name: c.name, mode: c.mode, skin: c.skin, in: c.in })); }
+  list() { return [...this.clients.values()].map((c) => ({ id: c.id, name: c.name, mode: c.mode, skin: c.skin, chair: c.chair, in: c.in })); }
   send(c, o) { try { c.ws.send(typeof o === 'string' ? o : JSON.stringify(o)); } catch (e) { /* closing */ } }
   all(o, except) { const s = JSON.stringify(o); for (const c of this.clients.values()) if (c !== except && c.ready) this.send(c, s); }
-  /* DeadManRolln (skin 0) is one of a kind: when the host plays him, everyone else is moved to a rival */
+  /* DeadManRolln (skin 0) is one of a kind: when the host plays him, everyone else is moved to a rival. Billy (skin 0 too, in his own chair) is somebody else */
   oneHero() {
-    const h = this.clients.get(this.host); if (this.phase !== 'lobby' || !h || !h.ready || h.skin !== 0) return;
-    for (const c of this.clients.values()) if (c !== h && c.ready && c.skin === 0 && c.mode === 'kb') { c.skin = 1; this.all({ t: 'join', id: c.id, name: c.name, mode: c.mode, skin: c.skin, in: c.in }); }
+    const h = this.clients.get(this.host); if (this.phase !== 'lobby' || !h || !h.ready || h.skin !== 0 || h.chair !== 'zach') return;
+    for (const c of this.clients.values()) if (c !== h && c.ready && c.skin === 0 && c.mode === 'kb') { c.skin = 1; this.all({ t: 'join', id: c.id, name: c.name, mode: c.mode, skin: c.skin, chair: c.chair, in: c.in }); }
   }
   pickHost() {
-    const cur = this.clients.get(this.host); if (cur && cur.ready && !cur.afk) return;
+    /* a team match should be run by a page that knows about teams: such a client goes first, even before an old one that is host already */
+    const team = this.phase === 'match' && this.opts && this.opts.play === 'team', fit = (c) => c.in && !c.afk && !c.out && c.knows;
+    const cur = this.clients.get(this.host); if (cur && cur.ready && !cur.afk && !(team && !cur.knows && [...this.clients.values()].some((c) => c.ready && fit(c)))) return;
     const pool = [...this.clients.values()].filter((c) => c.ready), inMatch = pool.filter((c) => c.in);
-    const from = this.phase === 'match' && inMatch.length ? inMatch : pool, next = from.find((c) => !c.afk) || (cur && cur.ready ? cur : from[0]);
+    const from = this.phase === 'match' && inMatch.length ? inMatch : pool, next = (team && from.find(fit)) || from.find((c) => !c.afk) || (cur && cur.ready ? cur : from[0]);
     const id = next ? next.id : 0; if (id !== this.host) { this.host = id; this.all({ t: 'host', id }); this.oneHero(); }
   }
   reg(path) { if (!this.code) return; this.touched = Date.now(); const r = this.env.REGISTRY.get(this.env.REGISTRY.idFromName('all')); const h = this.clients.get(this.host), n = [...this.clients.values()].filter((c) => c.ready).length; r.fetch('https://reg/' + path + '?code=' + this.code + '&n=' + n + '&phase=' + this.phase + '&host=' + encodeURIComponent(h ? h.name : '')).catch(() => {}); }
@@ -63,7 +67,7 @@ export class Room {
     this.code = req.headers.get('x-room') || this.code;
     const pair = new WebSocketPair(), ws = pair[1]; ws.accept();
     if (this.clients.size >= MAX_PLAYERS) { ws.send(JSON.stringify({ t: 'full' })); ws.close(4001, 'room full'); return new Response(null, { status: 101, webSocket: pair[0] }); }
-    const c = { ws, id: this.next++, name: '', mode: '', skin: 0, in: false, ready: false, afk: false, n: 0, sec: 0, last: 0, afkT: 0, out: false }; this.clients.set(c.id, c);
+    const c = { ws, id: this.next++, name: '', mode: '', skin: 0, chair: 'zach', in: false, ready: false, afk: false, n: 0, sec: 0, last: 0, afkT: 0, out: false }; this.clients.set(c.id, c);
     ws.addEventListener('message', (e) => this.onMessage(c, e.data));
     const bye = () => this.onClose(c); ws.addEventListener('close', bye); ws.addEventListener('error', bye);
     return new Response(null, { status: 101, webSocket: pair[0] });
@@ -75,16 +79,20 @@ export class Room {
     let m; try { m = JSON.parse(data); } catch (e) { return; } if (!m || typeof m !== 'object') return;
     if (m.t === 'hello') {
       c.name = cleanName(m.name); c.mode = ['link', 'kb', 'touch', 'mind'].includes(m.mode) ? m.mode : 'kb'; c.skin = c.mode === 'kb' && [1, 2, 3].includes(m.skin) ? m.skin : 0; /* characters are a Keyboard + Mouse choice */
+      c.chair = m.chair === 'billy' && c.mode === 'link' ? 'billy' : 'zach'; /* the two Neuralink characters; clients that do not know the field are Zach */
+      c.knows = 'chair' in m; /* pages from before the team match do not send the field */
       if (!c.ready) { c.ready = true; if (!this.clients.get(this.host)) this.host = c.id; this.send(c, { t: 'welcome', id: c.id, host: this.host, phase: this.phase, opts: this.opts, name: c.name, players: this.list() }); }
-      { const h = this.clients.get(this.host); if (this.phase === 'lobby' && h && h !== c && h.ready && h.skin === 0 && c.skin === 0 && c.mode === 'kb') c.skin = 1; }
-      this.all({ t: 'join', id: c.id, name: c.name, mode: c.mode, skin: c.skin, in: c.in }); this.pickHost(); this.oneHero(); this.reg('claim'); return;
+      { const h = this.clients.get(this.host); if (this.phase === 'lobby' && h && h !== c && h.ready && h.skin === 0 && h.chair === 'zach' && c.skin === 0 && c.mode === 'kb') c.skin = 1; }
+      this.all({ t: 'join', id: c.id, name: c.name, mode: c.mode, skin: c.skin, chair: c.chair, in: c.in }); this.pickHost(); this.oneHero(); this.reg('claim'); return;
     }
     if (!c.ready) return;
     this.sweep();
     if (m.t === 's') { if (!c.in) return; c.last = Date.now(); m.i = c.id; const s = JSON.stringify(m); for (const o of this.clients.values()) if (o !== c && o.in) this.send(o, s); return; }
     if (m.t === 'start') {
       if (c.id !== this.host || this.phase !== 'lobby') return;
-      this.phase = 'match'; this.opts = { seed: (m.seed >>> 0) || 1, fill: !!m.fill, diff: ['easy', 'normal', 'hard'].includes(m.diff) ? m.diff : 'normal' };
+      /* play: 'duel' = exactly two people and no bots, 'team' = all people together against the bots, 'ffa' = everyone for themselves */
+      const n = [...this.clients.values()].filter((o) => o.ready).length, play = m.play === 'team' || (m.play === 'duel' && n === 2) ? m.play : 'ffa';
+      this.phase = 'match'; this.opts = { seed: (m.seed >>> 0) || 1, fill: play === 'team' || (play === 'ffa' && (!!m.fill || m.play === 'duel')), play, diff: ['easy', 'normal', 'hard'].includes(m.diff) ? m.diff : 'normal' };
       { const now = Date.now(); for (const o of this.clients.values()) { o.in = o.ready; o.out = false; o.last = now; o.afkT = now; } }
       this.all({ t: 'start', ...this.opts, players: this.list() }); this.reg('claim'); return;
     }
