@@ -27,6 +27,7 @@ Everything used is CC0 1.0.
 | Step cycles: walk, jog, sprint, crouch walk, idle, crouch idle, jump pose (Universal Animation Library, by Quaternius), sampled into tables by avatar_gait.mjs | https://quaternius.itch.io/universal-animation-library | CC0 1.0 |
 | Billy's hair (Universal Base Characters, by Quaternius: Hair_SimpleParted), with loose locks added by script | https://quaternius.itch.io/universal-base-characters | CC0 1.0 |
 | Billy: white shirt with the letters, chest strap, wristband, trousers, moustache, graphite and scarlet chair, white and scarlet arm | made for this game with promo/billy/duel/avatar_billy.py (Blender), from the same parts as DeadManRolln's | own work |
+| Menu portraits of DeadManRolln and Billy (face_zach.webp, face_billy.webp) | pictures of the game's own models | own work |
 | Clothes, vest, helmet, headset, visor, gloves, boots, cap, glasses, sneakers, skull print, wheelchair, thruster pods, robot arm | made for this game with avatar_kit.py, avatar_hands.py, avatar_link.py (Blender) | own work |
 
 The clothes start as copies of the CC0 body surface and get their folds from Blender's cloth simulation.
