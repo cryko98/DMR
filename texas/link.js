@@ -8,14 +8,16 @@ import { touch } from './gfx.js';
 export const isPhone = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || (/Macintosh/.test(navigator.userAgent || '') && navigator.maxTouchPoints > 1);
 export let isTouch = touch || isPhone;
 const KEY = 'gtr.ctl'; let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* private window */ }
-export const FI = ['m3', 'm0', 'm2', 'm1', 'm4'], FA = ['hop', 'use', 'pulse', 'wheel', 'next'];
-export const ctl = { mode: 'link', sens: 1, smooth: .5, dead: .12, assist: .6, dwell: false, dwellT: .8, cruise: false, invert: false, magnet: true, ride: true, signal: true, fi: [...FI], fa: [...FA], pref: 'link', ...saved }; ctl.mode = isTouch ? 'touch' : ctl.pref === 'touch' ? 'link' : ctl.pref;
-/* the Link gives a cursor and five clicks, one for each finger. fi = what the computer sees when that finger clicks, fa = what it does here */
-export const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'], bus = { save() {} }, learn = { on: null }, fing = { i: -1, t: 0 };
-export const inputName = (c) => (!c ? 'Not set' : { m0: 'Left click', m1: 'Middle click', m2: 'Right click', m3: 'Back button', m4: 'Forward button' }[c] || 'Key ' + c.slice(1).replace(/^(Key|Digit)/, ''));
+/* three clicks, the ones every Link has: left, middle, right. sw = what the switch beside each click goes through, fa = what it does right now */
+export const FI = ['m0', 'm1', 'm2'], SW = [['use', 'next', 'stop'], ['next', 'wheel', 'talk', 'map'], ['pulse', 'hop', 'horn']], FA = SW.map((l) => l[0]), MAXSW = 4;
+export const DO_IDS = ['use', 'boost', 'pulse', 'hop', 'wheel', 'next', 'out', 'talk', 'stop', 'horn', 'map', 'info', 'radio', 'cruise', 'tune', 'pause'];
+/* anything unreadable, and every old five finger setup, becomes the normal three clicks */
+const tidy = (c) => { const ok = Array.isArray(c.sw) && c.sw.length === 3 && c.sw.every((l) => Array.isArray(l) && l.length && l.length <= MAXSW && l.every((a, i) => DO_IDS.includes(a) && l.indexOf(a) === i)); c.fi = [...FI]; c.sw = (ok ? c.sw : SW).map((l) => [...l]); const fa = Array.isArray(c.fa) && c.fa.length === 3 ? c.fa : []; c.fa = c.sw.map((l, i) => (ok && l.includes(fa[i]) ? fa[i] : l[0])); return c; };
+export const ctl = { mode: 'link', sens: 1, smooth: .5, dead: .12, assist: .6, dwell: false, dwellT: .8, cruise: false, invert: false, magnet: true, ride: true, signal: true, fa: [...FA], sw: SW, pref: 'link', ...saved }; tidy(ctl); ctl.mode = isTouch ? 'touch' : ctl.pref === 'touch' ? 'link' : ctl.pref;
+export const FINGERS = ['Left click', 'Middle click', 'Right click'], bus = { save() {} }, fing = { i: -1, t: 0 };
 export const fingerOf = (a) => ctl.fa.findIndex((q, i) => q === a && ctl.fi[i]);
-export const CTL = ['sens', 'smooth', 'dead', 'assist', 'dwellT', 'dwell', 'cruise', 'invert', 'magnet', 'ride', 'signal', 'fi', 'fa'];
-export const applyCtl = (o) => { for (const k of CTL) { const v = o[k], d = ctl[k]; if (Array.isArray(d)) { if (Array.isArray(v) && v.length === 5) ctl[k] = v.map((q) => String(q || '')); } else if (typeof v === typeof d && (typeof v !== 'number' || Number.isFinite(v))) ctl[k] = v; } };
+export const CTL = ['sens', 'smooth', 'dead', 'assist', 'dwellT', 'dwell', 'cruise', 'invert', 'magnet', 'ride', 'signal', 'sw', 'fa'];
+export const applyCtl = (o) => { for (const k of CTL) { const v = o[k], d = ctl[k]; if (Array.isArray(d)) ctl[k] = v; else if (typeof v === typeof d && (typeof v !== 'number' || Number.isFinite(v))) ctl[k] = v; } tidy(ctl); };
 export const saveCtl = () => { bus.save(); try { localStorage.setItem(KEY, JSON.stringify(ctl)); } catch (e) { /* private window */ } };
 /* the open help for Neuralink players: a little more time and a wider green zone. It is always written on the screen */
 export const linkAssist = () => ctl.mode === 'link', EXTRA = 1.35;
@@ -23,7 +25,7 @@ export const out = { steer: 0, thr: 0, boost: false, hop: false, limit: 1 };
 export const cur = { x: innerWidth / 2, y: innerHeight * .4, fx: innerWidth / 2, fy: innerHeight * .4, ui: null, clicks: 0, last: '', lastT: 0, inside: true, vx: 0, vy: 0, sx: 0, sy: 0 };
 export const auto = { on: false, path: null, to: null, re: 0, wait: 0, tail: null, cars: [] };
 export const act = { boostT: 0 };
-const keys = new Set(), on = { use() {}, pulse() {}, hop() {}, horn() {}, map() {}, pause() {}, radio() {}, sens() {}, ground() {}, playing: () => false, any() {}, finger() {}, key: () => false, touch() {}, keysOn() {} }; export { on, keys };
+const keys = new Set(), on = { use() {}, pulse() {}, hop() {}, horn() {}, map() {}, pause() {}, radio() {}, sens() {}, ground() {}, playing: () => false, any() {}, finger() {}, saw() {}, key: () => false, touch() {}, keysOn() {} }; export { on, keys };
 
 class Euro { constructor() { this.x = null; this.d = 0; } go(v, dt, min, beta) { if (this.x === null) { this.x = v; return v; } const a = (c) => { const r = 6.283 * c * dt; return r / (r + 1); }; const d = (v - this.x) / dt; this.d += (d - this.d) * a(1); this.x += (v - this.x) * a(min + beta * Math.abs(this.d)); return this.x; } }
 const ex = new Euro(), ey = new Euro();
@@ -100,11 +102,13 @@ export const calm = (ms = 450) => { quiet = Math.max(quiet, performance.now() + 
 export function nearButton(x, y, max = 30) { let b = null, m = max; for (const q of document.querySelectorAll('button:not(:disabled),a[href],#mapC')) { const r = q.getBoundingClientRect(); if (!r.width || r.bottom < 0 || r.top > innerHeight) continue; const nx = clamp(x, r.left + 1, r.right - 1), ny = clamp(y, r.top + 1, r.bottom - 1), d = Math.hypot(x - nx, y - ny); if (d >= m) continue; const t = document.elementFromPoint(nx, ny); if (!t || !(t === q || q.contains(t))) continue; m = d; b = q; } return b; }
 const reachPx = () => (ctl.magnet ? (on.playing() ? 14 : 34) : 1);
 const press = (b) => { b.focus?.({ preventScroll: true }); if (b.id === 'mapC') on.mapTap?.({ clientX: cur.x, clientY: cur.y }); else b.click(); };
-/* any finger presses what the cursor points at (menus) */
+/* any click presses what the cursor points at (menus) */
 export const pressAt = () => { const b = nearButton(cur.x, cur.y, reachPx()); if (b) press(b); return !!b; };
 function linkClick(code, e) {
-  const n = performance.now(), i = ctl.fi.indexOf(code), plain = code === 'm0'; if (i < 0 && !plain) return false; if (n - (last[code] ?? -1e9) < 240) return true; /* a finger that twitched twice */ last[code] = n; idle.wake();
-  if (plain) { if (e.target?.matches?.('input')) return false; const b = nearButton(cur.x, cur.y, reachPx()); if (b) { if (n < quiet) return true; note('CLICK'); if (i >= 0) { fing.i = i; fing.t = 1; } press(b); return true; } if (i < 0) { if (n >= quiet) { note('CLICK'); on.use('click', e); } return true; } }
+  const n = performance.now(), i = ctl.fi.indexOf(code); if (i < 0) return false; if (n - (last[code] ?? -1e9) < 240) return true; /* a click that twitched twice */ last[code] = n; idle.wake(); on.saw(i);
+  if (!i && e.target?.matches?.('input')) return false;
+  /* all three clicks press what the cursor points at. Only the row in the street is different: there middle and right keep their own work, unless they point at a switch */
+  const b = nearButton(cur.x, cur.y, reachPx()); if (b && (!i || !b.classList.contains('fg'))) { if (n < quiet) return true; note('CLICK'); fing.i = i; fing.t = 1; press(b); return true; }
   if (n < quiet) return true; fing.i = i; fing.t = 1; note(FINGERS[i].toUpperCase()); on.finger(i, ctl.fa[i], code, e); return true;
 }
 /* thumb stick for phones: appears where the left thumb lands */
@@ -121,23 +125,22 @@ export function bindInput(canvas) {
   /* mousedown, not pointerdown: that one stays silent for a second button pressed at the same time */
   addEventListener('mousedown', (e) => {
     if (fromTouch() || isTouch) return; const code = 'm' + e.button; if (e.button) e.preventDefault(); cur.x = e.clientX; cur.y = e.clientY; on.any('down');
-    if (learn.on) { if (e.target.closest?.('[data-skip]')) return; e.preventDefault(); eat = performance.now(); return learn.on(code); }
     if (ctl.mode === 'link') { if (linkClick(code, e)) { if (!e.target?.matches?.('input')) e.preventDefault(); if (code === 'm0') eat = performance.now(); } return; }
     if (isUi(e) || !on.playing()) return; note(['CLICK', 'HOP', 'PULSE'][e.button] || 'CLICK'); if (e.button === 2) on.pulse(); else if (e.button === 1) jump(); else if (!e.button) on.use('click', e);
   }, true);
-  /* the browser's own click comes a moment later. When the finger already did its work it must not press a second thing */
+  /* the browser's own click comes a moment later. When the press already did its work it must not press a second thing */
   addEventListener('click', (e) => { if (e.isTrusted && e.detail && performance.now() - eat < 700) { eat = -1e9; e.preventDefault(); e.stopPropagation(); } }, true);
   addEventListener('mouseup', (e) => { if (e.button) e.preventDefault(); }, true); for (const n of ['auxclick', 'contextmenu', 'dragstart']) addEventListener(n, (e) => e.preventDefault(), true);
   addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') return; on.any('down'); idle.wake(); /* browsers send no click for a second finger while the first one steers: press it here */ if (stick.id !== null && e.pointerId !== stick.id) { const b = e.target.closest?.('#hud button'); if (b) { eat = performance.now(); b.click(); return; } } if (!on.playing() || isUi(e)) return; if (e.clientX < innerWidth * .46 && stick.id === null) { stick.id = e.pointerId; stick.ox = e.clientX; stick.oy = e.clientY; stick.x = stick.y = 0; if (auto.on) stopAuto(); on.stick?.(); } else on.use('tap', e); });
   const up = (e) => { if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; on.stick?.(); } }; addEventListener('pointerup', up); addEventListener('pointercancel', up);
   addEventListener('keydown', (e) => {
-    if (e.target.matches?.('input,select,textarea') && e.target.type !== 'range') return; const c = e.code; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(c)) e.preventDefault(); if (e.repeat) return; if (learn.on) { if (c !== 'Escape') { e.preventDefault(); return learn.on('k' + c); } }
-    if (ctl.mode === 'link' && ctl.fi.includes('k' + c) && linkClick('k' + c, e)) { e.preventDefault(); return; } idle.wake(); if (on.key(c, e)) { e.preventDefault(); return; } keys.add(c); if (e.key === '+' || c === 'Equal' || c === 'NumpadAdd') setSens(ctl.sens + .1); else if (e.key === '-' || c === 'Minus' || c === 'NumpadSubtract') setSens(ctl.sens - .1);
+    if (e.target.matches?.('input,select,textarea') && e.target.type !== 'range') return; const c = e.code; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(c)) e.preventDefault(); if (e.repeat) return;
+    idle.wake(); if (on.key(c, e)) { e.preventDefault(); return; } keys.add(c); if (e.key === '+' || c === 'Equal' || c === 'NumpadAdd') setSens(ctl.sens + .1); else if (e.key === '-' || c === 'Minus' || c === 'NumpadSubtract') setSens(ctl.sens - .1);
     if (c === 'Escape' || c === 'KeyP') on.pause(); else if (c === 'KeyM' || c === 'Tab') on.map(); if (!on.playing()) return; if (c === 'KeyE' || c === 'Enter') on.use('key'); else if (c === 'Space') jump(); else if (c === 'KeyF' || c === 'KeyQ') on.pulse(); else if (c === 'KeyH') on.horn(); else if (c === 'KeyR') on.radio();
   });
   addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
   /* the button a near miss would press is marked, and resting the cursor on it presses it (optional) */
-  let el = null, nearB = null, t = 0, was = performance.now(), nx = 0; (function dwell(n) { requestAnimationFrame(dwell); const dt = Math.min(.05, (n - was) / 1000 || 0); was = n; if (ctl.mode !== 'link' || learn.on) { if (nearB) { nearB.classList.remove('near'); nearB = null; } return; } if (n > nx) { nx = n + 70; const b = cur.inside ? nearButton(cur.x, cur.y, reachPx()) : null; if (b !== nearB) { nearB?.classList.remove('near'); nearB = b; nearB?.classList.add('near'); } }
+  let el = null, nearB = null, t = 0, was = performance.now(), nx = 0; (function dwell(n) { requestAnimationFrame(dwell); const dt = Math.min(.05, (n - was) / 1000 || 0); was = n; if (ctl.mode !== 'link') { if (nearB) { nearB.classList.remove('near'); nearB = null; } return; } if (n > nx) { nx = n + 70; const b = cur.inside ? nearButton(cur.x, cur.y, reachPx()) : null; if (b !== nearB) { nearB?.classList.remove('near'); nearB = b; nearB?.classList.add('near'); } }
     const q = ctl.dwell && nearB && nearB.id !== 'mapC' ? nearB : null; if (q !== el) { el?.style.removeProperty('--dw'); el = q; t = 0; } if (!el || t < 0) return; t += dt; el.style.setProperty('--dw', Math.min(1, t / ctl.dwellT)); if (t > ctl.dwellT) { t = -1; el.style.removeProperty('--dw'); note('DWELL'); el.click(); } })(was);
 }
 

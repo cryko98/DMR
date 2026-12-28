@@ -1,4 +1,4 @@
-/* Rolln Texas — talking to people. Never more than five answers at once: one for every finger of the Link. */
+/* Rolln Texas — talking to people. Never more than five answers at once: point at one and click. The first three also have a click of their own. */
 import { S, save } from './save.js';
 import { me } from './chair.js';
 import { $, el, show, put, money, toast } from './ui.js';

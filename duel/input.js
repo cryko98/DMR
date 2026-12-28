@@ -1,6 +1,7 @@
 /* MIND VS HANDS: input. Three ways to play, one result (readInput):
      hands  keyboard and mouse
-     link   Neuralink: a cursor and at most five different single clicks. Nothing is ever held or double clicked.
+     link   Neuralink: a cursor and three single clicks, left, middle and right. Nothing is ever held, scrolled or double clicked.
+            Every click has a switch on the screen that changes what it does.
      touch  phone, landscape
    This file only turns what the player does into wishes. It never moves the player: main.js and nav.js do. */
 
@@ -14,20 +15,26 @@ const mark = () => { if (typeof document === 'undefined') return; const c = docu
 function feel(e) { const t = e.pointerType === 'touch'; if (t === isTouch || (!t && (e.pointerType !== 'mouse' || performance.now() - lastTouch < 1500 || (e.type === 'pointermove' && !e.movementX && !e.movementY)))) return; isTouch = t; mark(); setMode(t ? 'touch' : input.kind, input.kind); hooks.onTouch(t); }
 
 /* ------------------------------------------------------------------ settings */
-export const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'];
-/* everything a finger or a wheel slot can do. n = full name, s = short name on the wheel and the strip */
+export const CLICKS = ['Left click', 'Middle click', 'Right click']; /* in mouse order: 0 = m0, 1 = m1, 2 = m2 */
+/* everything a click or a wheel slot can do. n = full name, s = short name on the wheel */
 export const ACTIONS = {
-  fire: { n: 'Fire', s: 'FIRE' }, scope: { n: 'Scope in and out', s: 'SCOPE' }, move: { n: 'Move there', s: 'MOVE' }, jump: { n: 'Jump, again for the jets', s: 'JUMP' }, trick: { n: 'Wheel, trick in the air', s: 'TRICK' },
+  fire: { n: 'Shoot', s: 'FIRE' }, scope: { n: 'Scope in and out', s: 'SCOPE' }, move: { n: 'Move there', s: 'MOVE' }, jump: { n: 'Jump, again for the jets', s: 'JUMP' }, trick: { n: 'Open the wheel, trick in the air', s: 'TRICK' },
   swap: { n: 'Next gun', s: 'SWAP GUN' }, reload: { n: 'Reload', s: 'RELOAD' }, duck: { n: 'Duck', s: 'DUCK' }, strafe: { n: 'Strafe, or drift on the move', s: 'STRAFE' }, grapple: { n: 'Grapple', s: 'GRAPPLE' },
   t360: { n: 'Spin 360', s: '360' }, t540: { n: 'Spin 540', s: '540' }, t720: { n: 'Spin 720', s: '720' }, backflip: { n: 'Backflip', s: 'BACKFLIP' }, barrel: { n: 'Barrel roll', s: 'BARREL ROLL' }, behind: { n: 'Shot behind the back', s: 'BEHIND' },
   drift: { n: 'Drift', s: 'DRIFT' }, zoom: { n: 'Scope zoom', s: 'ZOOM' }, dash: { n: 'Dash', s: 'DASH' }, turn: { n: 'Turn around', s: 'TURN 180' }, stop: { n: 'Stop the chair', s: 'STOP' }, gun1: { n: 'Longhorn sniper', s: 'LONGHORN' }, gun2: { n: 'DMR rifle', s: 'DMR' }, gun3: { n: 'Rattler pistol', s: 'RATTLER' },
   look: { n: 'Change look style', s: 'LOOK' }, inspect: { n: 'Inspect the gun', s: 'INSPECT' }, taunt: { n: 'Taunt', s: 'TAUNT' }, score: { n: 'Score board', s: 'SCORE' }, menu: { n: 'Menu', s: 'MENU' }, none: { n: 'Nothing', s: '' },
+  /* only on the wheel page of the full look, where no cursor can reach the switches */ sw0: { n: 'Switch the left click', s: 'LEFT' }, sw1: { n: 'Switch the middle click', s: 'MIDDLE' }, sw2: { n: 'Switch the right click', s: 'RIGHT' },
 };
+export const pickable = (k) => !!ACTIONS[k] && k !== 'none' && !/^sw\d$/.test(k);
+/* the same in the fewest plain words, for the switches */
+export const plain = (k) => ({ scope: 'Scope', trick: 'Wheel', jump: 'Jump', strafe: 'Strafe', behind: 'Behind the back' }[k] || ACTIONS[k].n);
 export const TRICKS = { t360: { id: '360', yaw: TAU, time: .62 }, t540: { id: '540', yaw: TAU * 1.5, time: .8, jet: 1 }, t720: { id: '720', yaw: TAU * 2, time: .98, jet: 1 }, backflip: { id: 'backflip', yaw: 0, time: .85, jet: 1 }, barrel: { id: 'barrel', yaw: 0, time: .8 }, behind: { id: 'behind', yaw: 0, time: .7 } };
 export const KEYS = { fwd: 'Forward', back: 'Back', left: 'Left', right: 'Right', jump: 'Jump, double jump', crouch: 'Crouch and slide', sprint: 'Sprint, steady aim', reload: 'Reload', grapple: 'Grapple', dash: 'Dash', gun1: 'Longhorn', gun2: 'DMR', gun3: 'Rattler', inspect: 'Inspect', taunt: 'Taunt', score: 'Score board' };
 const DEFAULTS = {
-  pref: '', /* link */ look: 'full', sens: 1, smooth: .4, dead: .12, scopeSens: .7, assist: .6, autoStrafe: true, autoReload: true, steady: true, dwell: false, dwellT: .8, magnet: true, strip: true, invert: false, trick: 't720',
-  fi: ['m3', 'm0', 'm2', 'm1', 'm4'], fa: ['move', 'fire', 'scope', 'jump', 'trick'], wheel: ['swap', 'reload', 'duck', 'strafe', 'grapple', 't360', 't720', 'backflip', 'barrel', 'menu'],
+  pref: '', /* link */ look: 'cursor', sens: 1, smooth: .4, dead: .12, scopeSens: .7, assist: .6, autoStrafe: true, autoReload: true, steady: true, dwell: false, dwellT: .8, magnet: true, invert: false, trick: 't720',
+  /* what the left, middle and right click do: the first one at the start of a match, then what their switch goes through */
+  cl: [['fire', 'reload', 'swap', 'score'], ['move', 'trick', 'jump', 'stop'], ['scope', 'trick', 'jump', 'duck']],
+  /* pages of five. Touch players only have the first two */ wheel: ['swap', 'reload', 'duck', 'strafe', 'grapple', 't360', 't720', 'backflip', 'barrel', 'menu', 't540', 'behind', 'turn', 'dash', 'look', 'gun1', 'gun2', 'gun3', 'inspect', 'taunt'],
   /* hands */ mSens: 1, mScope: 1, mInvert: false, holdScope: true, holdCrouch: true, mReload: true,
   keys: { fwd: 'kKeyW', back: 'kKeyS', left: 'kKeyA', right: 'kKeyD', jump: 'kSpace', crouch: 'kKeyC', sprint: 'kShiftLeft', reload: 'kKeyR', grapple: 'kKeyE', dash: 'kKeyX', gun1: 'kDigit1', gun2: 'kDigit2', gun3: 'kDigit3', inspect: 'kKeyF', taunt: 'kKeyT', score: 'kTab' },
   /* touch */ tSens: 1, tScope: .7, tAssist: .5,
@@ -36,32 +43,40 @@ const DEFAULTS = {
 const RANGE = { sens: [.2, 4], smooth: [0, 1], dead: [0, .4], scopeSens: [.2, 1.5], assist: [0, 1], dwellT: [.4, 2], mSens: [.1, 5], mScope: [.2, 2], tSens: [.3, 3], tScope: [.2, 1.5], tAssist: [0, 1], fov: [50, 80], vol: [0, 1], volUi: [0, 1], volWorld: [0, 1] };
 const fresh = () => JSON.parse(JSON.stringify(DEFAULTS));
 export const ctl = fresh();
+/* somebody has to shoot and somebody has to open the wheel */
+export const missing = (cl) => (!cl.some((l) => l.includes('fire')) ? 'fire' : !cl.some((l) => l.includes('trick')) ? 'trick' : '');
+const cleanClicks = (v) => { if (!Array.isArray(v)) return fresh().cl; const c = fresh().cl.map((d, i) => { const l = Array.isArray(v[i]) ? [...new Set(v[i].filter(pickable))].slice(0, 4) : []; return l.length > 1 ? l : d; }); return missing(c) ? fresh().cl : c; };
+/* a save from the time of the five fingers: the three clicks start fresh, the wheel keeps its two pages and gets the new ones,
+   and the cursor becomes visible, because the switches need one. Everything else stays */
+export const isOld = (o) => !!o && typeof o === 'object' && !o.cl && ('fi' in o || 'fa' in o);
+function migrate(o) { const n = { ...o, look: 'cursor' }, w = o.wheel; delete n.fi; delete n.fa; delete n.wheel; if (Array.isArray(w) && w.length === 10) { const a = w.map((q, i) => (pickable(q) ? q : DEFAULTS.wheel[i])); n.wheel = [...a, ...DEFAULTS.wheel.filter((q) => !a.includes(q)), ...DEFAULTS.wheel].slice(0, 20); } return n; }
 /* takes only values that make sense, so an old or broken save can never break the controls */
 export function applyCtl(o) {
-  if (!o || typeof o !== 'object') return ctl;
+  if (!o || typeof o !== 'object') return ctl; if (isOld(o)) o = migrate(o);
   for (const k in DEFAULTS) {
     const v = o[k], d = DEFAULTS[k]; if (v === undefined || v === null) continue;
-    if (k === 'keys') { for (const q in d) if (/^[km]\w+$/.test(v[q])) ctl.keys[q] = v[q]; } else if (Array.isArray(d)) { if (Array.isArray(v) && v.length === d.length) ctl[k] = v.map((q, i) => (k === 'fi' ? (/^[km]\w+$/.test(q) ? q : '') : ACTIONS[q] ? q : d[i])); } else if (RANGE[k]) { if (Number.isFinite(v)) ctl[k] = clamp(v, ...RANGE[k]); } else if (typeof v === typeof d) ctl[k] = v;
+    if (k === 'cl') ctl.cl = cleanClicks(v); else if (k === 'keys') { for (const q in d) if (/^[km]\w+$/.test(v[q])) ctl.keys[q] = v[q]; } else if (Array.isArray(d)) { if (Array.isArray(v) && v.length === d.length) ctl[k] = v.map((q, i) => (pickable(q) ? q : d[i])); } else if (RANGE[k]) { if (Number.isFinite(v)) ctl[k] = clamp(v, ...RANGE[k]); } else if (typeof v === typeof d) ctl[k] = v;
   }
-  if (!TRICKS[ctl.trick]) ctl.trick = 't720'; if (ctl.look !== 'cursor') ctl.look = 'full'; return ctl;
+  if (!TRICKS[ctl.trick]) ctl.trick = 't720'; if (ctl.look !== 'full') ctl.look = 'cursor'; return ctl;
 }
 export function saveCtl() { try { localStorage.setItem(KEY, JSON.stringify(ctl)); } catch { /* private window */ } hooks.onSettings(ctl); }
 export function resetCtl(keys) { const d = fresh(); for (const k of keys || Object.keys(d)) ctl[k] = d[k]; saveCtl(); }
 export const range = (k) => RANGE[k];
-(() => { let o = null, old = null; try { o = JSON.parse(localStorage.getItem(KEY)); old = JSON.parse(localStorage.getItem('gtr.ctl')); } catch { /* private window or not a browser */ } if (o) applyCtl(o); else if (Array.isArray(old?.fi)) applyCtl({ fi: old.fi }); /* the fingers were already taught in Grand Texas Rolln */ })();
+(() => { let o = null; try { o = JSON.parse(localStorage.getItem(KEY)); } catch { /* private window, broken text or not a browser */ } applyCtl(o); if (isOld(o)) try { localStorage.setItem(KEY, JSON.stringify(ctl)); } catch { /* full or private */ } })();
 
-export const inputName = (c) => (!c ? 'Not set' : { m0: 'Left click', m1: 'Middle click', m2: 'Right click', m3: 'Back button', m4: 'Forward button' }[c] || { Space: 'Space', ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift', ControlLeft: 'Left Ctrl', AltLeft: 'Left Alt' }[c.slice(1)] || c.slice(1).replace(/^(Key|Digit)/, '').replace(/^Arrow/, 'Arrow ').replace(/^Numpad/, 'Num '));
-export const fingerOf = (a) => ctl.fa.findIndex((q, i) => q === a && ctl.fi[i]);
+export const inputName = (c) => (!c ? 'Not set' : { m0: 'Left click', m1: 'Middle click', m2: 'Right click', m3: 'Mouse button 4', m4: 'Mouse button 5' }[c] || { Space: 'Space', ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift', ControlLeft: 'Left Ctrl', AltLeft: 'Left Alt' }[c.slice(1)] || c.slice(1).replace(/^(Key|Digit)/, '').replace(/^Arrow/, 'Arrow ').replace(/^Numpad/, 'Num '));
 
 /* ------------------------------------------------------------------ state other files may read */
 export const input = { mode: isTouch ? 'touch' : 'hands', kind: 'hands', playing: false, locked: false, soft: false, scoped: false, ducked: false, strafing: false, score: false };
 export const cur = { x: 0, y: 0, fx: 0, fy: 0, vx: 0, vy: 0, inside: true, ui: null };
-export const finger = { i: -1, n: 0, t: 0 }; /* last click: finger index, running count, performance.now() */
-export const wheel = { on: false, page: 0, i: -1, dx: 0, dy: 0, cx: 0, cy: 0, k: 1, t: 0, dwell: 0, items: [] }; /* i: 0..4 choice, 5 = the middle */
+export const clicked = { i: -1, n: 0, t: 0, count: [0, 0, 0] }; /* last click: 0 left, 1 middle, 2 right, running count, performance.now(), how often each one came */
+export const switched = { i: -1, n: 0 }; /* last switch that was used */
+export const strip = { on: false, l: 0, t: 0, r: 0, b: 0, x: [0, 0, 0], at: -1 }; /* where hud.js drew the three switches. at: the one under or beside the cursor */
+export const wheel = { on: false, page: 0, pages: 2, free: false, i: -1, dx: 0, dy: 0, cx: 0, cy: 0, k: 1, t: 0, dwell: 0, items: [] }; /* i: 0..4 choice, 5 = the middle, 6 = far outside, closes. free: follows the visible cursor */
 export const spin = { on: false, id: '', yaw: 0, time: 1, t: 0, done: 0, dir: 1 };
 export const learn = { on: null }; /* function(code): the next click or key goes there */
 export const stick = { x: 0, y: 0, id: null, ox: 0, oy: 0 };
-const hooks = { onPause() {}, onFinger() {}, onWheel() {}, onSettings() {}, onScore() {}, onSound() {}, onLock() {}, onMode() {}, onAny() {}, onTouch() {} };
+const hooks = { onPause() {}, onClicked() {}, onWheel() {}, onSettings() {}, onScore() {}, onSound() {}, onLock() {}, onMode() {}, onAny() {}, onTouch() {} };
 const view = { fov: BASE_FOV, aspect: 16 / 9, ammo: -1, speed: 0 };
 let probe = null, nav = null, canvas = null, moved = [0, 0], shift = null, latchDrift = 0, latchTurn = 0, strafeT = 0, strafeD = 1, lastSide = 1, tapGo = null, pend = null, lastTouch = -1e9, wantLock = false, lockFails = 0, online = false, watching = false, reloadAsk = 0, jetIn = 0;
 const held = new Set(), order = [], edge = new Set();
@@ -111,10 +126,39 @@ export function act(id) {
     case 'look': setLook(ctl.look === 'full' ? 'cursor' : 'full'); break;
     case 'menu': hooks.onPause('menu'); break;
     case 'score': input.score = !input.score; hooks.onScore(input.score); break;
+    case 'sw0': case 'sw1': case 'sw2': switchClick(+id[2]); break;
     default: edge.add(id);
   }
 }
 const go = { x: 0, y: 0, z: 0, has: false, stop: false, kind: '', sx: 0, sy: 0, strafe: true };
+
+/* ---- the three clicks and their switches */
+const pos = [0, 0, 0], full = () => input.mode === 'link' && ctl.look === 'full';
+export const doing = (i) => ctl.cl[i][pos[i] % ctl.cl[i].length];
+const wheelAt = (skip) => CLICKS.some((_, i) => i !== skip && doing(i) === 'trick');
+/* what the switch would bring next. In the full look one click always keeps the wheel: the switches are in there */
+export function nextOf(i) { const l = ctl.cl[i], a = pos[i] % l.length; for (let k = 1; k < l.length; k++) { const n = (a + k) % l.length; if (!full() || l[n] === 'trick' || wheelAt(i)) return n; } return a; }
+function keepWheel() { if (!full() || wheelAt(-1)) return; for (const i of [1, 2, 0]) { const n = ctl.cl[i].indexOf('trick'); if (n >= 0) { pos[i] = n; return; } } }
+export function resetClicks() { pos.fill(0); keepWheel(); }
+export function switchClick(i) { const n = nextOf(i); if (n === pos[i] % ctl.cl[i].length) return; pos[i] = n; switched.i = i; switched.n++; hooks.onSound('pick'); goBack(); }
+/* the switch that a click at this place means, or -1. A near miss is still the switch and never a shot */
+export function switchAt(x, y) { if (!strip.on || input.locked || input.mode !== 'link') return -1; const m = input.scoped ? 14 : 28; if (y < strip.t - m || x < strip.l - m || x > strip.r + m) return -1; let b = 0; for (let i = 1; i < 3; i++) if (Math.abs(x - strip.x[i]) < Math.abs(x - strip.x[b])) b = i; return b; }
+/* the way down to a switch may turn the view a little. Using the switch brings the aim back to where it was before that way */
+const trail = []; let calm = 0, slowFor = 0, used = false, home = null, trailT = 0, parked = null;
+function goBack() {
+  used = true; if (trail.length < 2) return; let k = trail.length - 1, rest = 0; const end = trail[k].t;
+  while (k > 0) { const a = trail[k - 1], b = trail[k]; if (end - a.t > 2.5 || a.y > b.y + 5) break; const v = Math.hypot(b.x - a.x, b.y - a.y) / Math.max(.001, b.t - a.t); rest = v < 40 ? rest + b.t - a.t : 0; if (rest > .15 && end - a.t > rest + .03) break; k--; }
+  home = { h: trail[k].h, p: trail[k].p, t: 0 }; trail.length = 0;
+}
+/* cursor look, every frame: may the cursor turn the view right now? Not over the switches, not on the quick way to them and not on the way back */
+function mayTurn(dt) {
+  /* the cursor still rests where it pressed Start or Continue: the view waits until it has moved */ if (parked) { if (Math.hypot(cur.x - parked[0], cur.y - parked[1]) < 40) { strip.at = switchAt(cur.x, cur.y); return false; } parked = null; calm = 1.6; slowFor = 0; }
+  strip.at = wheel.on ? -1 : switchAt(cur.x, cur.y); trailT += dt; const v = Math.hypot(cur.vx, cur.vy); if (strip.at >= 0) { if (!input.scoped || used) calm = 1.6; slowFor = 0; return false; }
+  if (spin.on || latchTurn > 0 || wheel.on || !R.body) trail.length = 0; else { trail.push({ t: trailT, x: cur.x, y: cur.y, h: R.body.h, p: R.body.pitch }); if (trail.length > 400) trail.splice(0, 100); }
+  if (calm > 0) { calm -= dt; slowFor = v < 60 ? slowFor + dt : 0; if (slowFor > .2 || (!input.scoped && Math.abs(cur.fx - innerWidth / 2) < innerHeight * .1 && Math.abs(cur.fy - innerHeight / 2) < innerHeight * .12)) calm = 0; if (calm > 0) return false; } used = false;
+  return input.scoped || !(strip.on && cur.vy > 90 && cur.fy > innerHeight * .45 && cur.fx > strip.l - 60 && cur.fx < strip.r + 60);
+}
+const floorY = () => (strip.on ? strip.t - 28 : innerHeight); /* the lowest place for looking down */
 function askMove(sx, sy) {
   input.strafing = false; if (probe?.kind !== 'cover') input.ducked = false; go.stop = probe?.kind === 'self' && sx === undefined; go.has = !!probe && Number.isFinite(probe.x) && sx === undefined; go.kind = sx === undefined ? probe?.kind || '' : '';
   if (go.has) { go.x = probe.x; go.y = probe.y; go.z = probe.z; } const a = aimPoint(); go.sx = sx ?? a[0]; go.sy = sy ?? a[1]; go.strafe = ctl.autoStrafe; edge.add('go');
@@ -130,21 +174,23 @@ export function intent() {
 /* ------------------------------------------------------------------ the wheel: five choices, picked by direction. The game goes on. */
 /* two slots follow the moment: strafing makes no sense while rolling, a hook makes no sense while scoped */
 const slot = (id) => (id === 'strafe' && view.speed > 2.5 ? 'drift' : id === 'grapple' && input.scoped ? 'zoom' : id);
-const fill = () => { wheel.items = ctl.wheel.slice(wheel.page * 5, wheel.page * 5 + 5).map(slot); wheel.i = -1; wheel.dx = wheel.dy = 0; wheel.dwell = 0; wheel.t = 0; };
+/* the full look has one page more: the three switches */
+const pages = () => { const p = []; for (let i = 0; i < (input.mode === 'link' ? ctl.wheel.length : 10); i += 5) p.push(ctl.wheel.slice(i, i + 5)); if (full()) p.splice(1, 0, ['sw0', 'sw1', 'sw2', 'move', 'menu']); return p; };
+const fill = () => { const p = pages(); wheel.pages = p.length; wheel.items = p[wheel.page].map(slot); wheel.i = -1; wheel.dx = wheel.dy = 0; wheel.dwell = 0; wheel.t = 0; };
 export function openWheel(page = 0) {
-  const k = clamp(innerHeight / 720, .72, 1.3), m = 215 * k, free = input.mode === 'link' && ctl.look === 'cursor' && !input.scoped; wheel.on = true; wheel.page = page; wheel.k = k;
-  wheel.cx = free ? clamp(cur.fx, Math.min(m, innerWidth / 2), Math.max(innerWidth - m, innerWidth / 2)) : innerWidth / 2; wheel.cy = free ? clamp(cur.fy, Math.min(m, innerHeight / 2), Math.max(innerHeight - m, innerHeight / 2)) : innerHeight / 2; fill(); hooks.onWheel(); hooks.onSound('open');
+  const k = clamp(innerHeight / 720, .72, 1.3), m = 215 * k, free = input.mode === 'link' && ctl.look === 'cursor', low = free && strip.on ? innerHeight - strip.t : 0; wheel.on = true; wheel.free = free; wheel.page = page; wheel.k = k;
+  wheel.cx = free ? clamp(cur.fx, Math.min(m, innerWidth / 2), Math.max(innerWidth - m, innerWidth / 2)) : innerWidth / 2; wheel.cy = free ? clamp(cur.fy, Math.min(m, (innerHeight - low) / 2), Math.max(innerHeight - low - m, (innerHeight - low) / 2)) : innerHeight / 2; fill(); hooks.onWheel(); hooks.onSound('open');
 }
 export function closeWheel() { if (!wheel.on) return; wheel.on = false; hooks.onWheel(); }
-/* middle: first page -> second page -> closed */
+/* middle: next page, on the last one closed */
 export function pickWheel(i = wheel.i) {
-  if (!wheel.on) return; if (i < 0 || i > 4) { if (wheel.page === 0) { wheel.page = 1; fill(); hooks.onWheel(); hooks.onSound('open'); } else closeWheel(); return; }
+  if (!wheel.on) return; if (i < 0 || i > 4) { if (i !== 6 && wheel.page < wheel.pages - 1) { wheel.page++; fill(); hooks.onWheel(); hooks.onSound('open'); } else closeWheel(); return; }
   const id = wheel.items[i]; closeWheel(); hooks.onSound('pick'); act(id);
 }
 function moveWheel(dx, dy, dt) {
-  wheel.t += dt; wheel.dx += dx; wheel.dy += dy; const R0 = 46 * wheel.k, far = 150 * wheel.k, d = Math.hypot(wheel.dx, wheel.dy); if (d > far) { wheel.dx *= far / d; wheel.dy *= far / d; }
+  wheel.t += dt; wheel.dx += dx; wheel.dy += dy; if (wheel.free) { wheel.dx = cur.fx - wheel.cx; wheel.dy = cur.fy - wheel.cy; } const R0 = 46 * wheel.k, far = 150 * wheel.k, d = Math.hypot(wheel.dx, wheel.dy), out = wheel.free && d > 250 * wheel.k; if (d > far) { wheel.dx *= far / d; wheel.dy *= far / d; }
   /* a little stickiness: a shaking cursor does not flicker between two choices */
-  let i = 5; if (d > R0) { const a = Math.atan2(wheel.dx, -wheel.dy), n = ((Math.round(a / TAU * 5) % 5) + 5) % 5; i = n; if (wheel.i >= 0 && wheel.i < 5 && n !== wheel.i) { let o = Math.abs(a - wheel.i / 5 * TAU) % TAU; if (o > Math.PI) o = TAU - o; if (o < TAU / 10 + .12) i = wheel.i; } } else if (wheel.i >= 0 && wheel.i < 5 && d > R0 * .8) i = wheel.i;
+  let i = 5; if (d > R0) { const a = Math.atan2(wheel.dx, -wheel.dy), n = ((Math.round(a / TAU * 5) % 5) + 5) % 5; i = n; if (wheel.i >= 0 && wheel.i < 5 && n !== wheel.i) { let o = Math.abs(a - wheel.i / 5 * TAU) % TAU; if (o > Math.PI) o = TAU - o; if (o < TAU / 10 + .12) i = wheel.i; } } else if (wheel.i >= 0 && wheel.i < 5 && d > R0 * .8) i = wheel.i; if (out) i = 6;
   if (i !== wheel.i) { wheel.i = i; wheel.dwell = 0; if (i < 5) hooks.onSound('tick'); } else if (ctl.dwell && i < 5) { wheel.dwell += dt; if (wheel.dwell > ctl.dwellT) pickWheel(); } if (wheel.t > 7) closeWheel();
 }
 
@@ -161,8 +207,9 @@ export function readInput(dt, body) {
   /* looking */
   const z = input.scoped ? zoom() : 1;
   if (cursorLook) {
-    if (shift) { const o = smooth01(shift.t / .14); shift.t += dt; const n = smooth01(shift.t / .14); R.dh += shift.h * (n - o); R.dp += shift.p * (n - o); if (shift.t >= .14) shift = null; }
-    if (!input.scoped) { if (!wheel.on && cur.inside && !cur.ui) rateLook(dt); const a = aimPoint(); R.aim.x = a[0]; R.aim.y = a[1]; } else { const k = .003 * ctl.sens * ctl.scopeSens * z; R.dh -= dx * k; R.dp -= dy * k * (ctl.invert ? -1 : 1); edgeLook(dt, z); }
+    const turn = mayTurn(dt); if (shift) { const o = smooth01(shift.t / .14); shift.t += dt; const n = smooth01(shift.t / .14); R.dh += shift.h * (n - o); R.dp += shift.p * (n - o); if (shift.t >= .14) shift = null; }
+    if (home && !spin.on && R.body) { const a = home.h - R.body.h, h = Math.atan2(Math.sin(a), Math.cos(a)), p = home.p - R.body.pitch, k = 1 - Math.exp(-dt * 26); home.t += dt; if (home.t > .5 || Math.hypot(h, p) < 2e-4) home = null; else { R.dh += h * k; R.dp += p * k; } }
+    if (!input.scoped) { if (!wheel.on && cur.inside && !cur.ui && turn) rateLook(dt); const a = aimPoint(); R.aim.x = a[0]; R.aim.y = a[1]; } else if (turn) { const k = .003 * ctl.sens * ctl.scopeSens * z; R.dh -= dx * k; R.dp -= dy * k * (ctl.invert ? -1 : 1); if (cur.inside && !wheel.on) edgeLook(dt, z); }
   } else if (link) { const k = .003 * ctl.sens * (input.scoped ? ctl.scopeSens * z : 1); R.dh -= dx * k; R.dp -= dy * k * (ctl.invert ? -1 : 1); } else if (touch) { const k = .0052 * ctl.tSens * (input.scoped ? ctl.tScope * z : 1); R.dh -= dx * k; R.dp -= dy * k; } else { const k = .0022 * ctl.mSens * (input.scoped ? ctl.mScope * z : 1); R.dh -= dx * k; R.dp -= dy * k * (ctl.mInvert ? -1 : 1); }
   if (Math.abs(R.dh) > .0004) lastSide = R.dh > 0 ? 1 : -1;
   /* moving */
@@ -193,11 +240,11 @@ function clean(dx, dy, dt, c) {
 }
 /* cursor look: the further from the middle, the faster it turns. In the rest zone the view stands still and only the gun follows */
 function rateLook(dt) {
-  const H = innerHeight / 2, W = Math.min(innerWidth / 2, H * 1.7), x = (cur.fx - innerWidth / 2) / W, y = (cur.fy - H) / H, dz = .1 + ctl.dead * 1.1, f = (v, z) => { const l = Math.abs(v); return l < z ? 0 : Math.sign(v) * Math.pow(clamp((l - z) / (1 - z), 0, 1), 1.6); };
+  const H = innerHeight / 2, W = Math.min(innerWidth / 2, H * 1.7), x = (cur.fx - innerWidth / 2) / W, y = cur.fy > H ? (cur.fy - H) / (floorY() - H) : (cur.fy - H) / H, dz = .1 + ctl.dead * 1.1, f = (v, z) => { const l = Math.abs(v); return l < z ? 0 : Math.sign(v) * Math.pow(clamp((l - z) / (1 - z), 0, 1), 1.6); };
   R.dh -= f(x, dz) * 3.1 * ctl.sens * dt; R.dp -= f(y, dz + .1) * 1.5 * ctl.sens * dt * (ctl.invert ? -1 : 1);
 }
 /* scoped cursor look: the view follows the cursor one to one; at the border it keeps turning */
-function edgeLook(dt, z) { const m = .1, x = cur.fx / innerWidth, y = cur.fy / innerHeight, f = (v) => (v < m ? (v - m) / m : v > 1 - m ? (v - 1 + m) / m : 0); R.dh -= f(x) * 1.6 * z * ctl.sens * dt; R.dp -= f(y) * 1.1 * z * ctl.sens * dt * (ctl.invert ? -1 : 1); }
+function edgeLook(dt, z) { const m = .1, x = cur.fx / innerWidth, y = cur.fy > innerHeight / 2 ? Math.min(1, cur.fy / floorY()) : cur.fy / innerHeight, f = (v) => (v < m ? (v - m) / m : v > 1 - m ? (v - 1 + m) / m : 0); R.dh -= f(x) * 1.6 * z * ctl.sens * dt; R.dp -= f(y) * 1.1 * z * ctl.sens * dt * (ctl.invert ? -1 : 1); }
 
 /* ------------------------------------------------------------------ aim assist, like on a console: open, adjustable, never a lock-on
    view = {h, p, eye:[x,y,z], fov, dh, dp, spinH}   (dh, dp, spinH straight from readInput)
@@ -226,13 +273,13 @@ export const assistLabel = (kind = input.kind, mode = input.mode) => { const k =
 
 /* ------------------------------------------------------------------ state changes */
 const needLock = () => !watching && (input.mode === 'hands' || (input.mode === 'link' && ctl.look === 'full'));
-export function setMode(mode, kind = mode === 'link' ? 'link' : mode === 'hands' ? 'hands' : input.kind) { input.mode = mode; input.kind = kind; clearInput(); hooks.onMode(mode, kind); if (input.playing) needLock() ? lock() : unlock(); }
-export function setLook(l) { ctl.look = l; input.scoped = false; saveCtl(); if (input.playing) needLock() ? lock() : unlock(); hooks.onMode(input.mode, input.kind); }
-export function clearInput() { held.clear(); order.length = 0; edge.clear(); moved[0] = moved[1] = 0; stick.x = stick.y = 0; stick.id = null; input.scoped = input.ducked = input.strafing = false; shift = pend = null; latchDrift = latchTurn = jetIn = 0; spin.on = false; closeWheel(); }
+export function setMode(mode, kind = mode === 'link' ? 'link' : mode === 'hands' ? 'hands' : input.kind) { input.mode = mode; input.kind = kind; keepWheel(); clearInput(); hooks.onMode(mode, kind); if (input.playing) needLock() ? lock() : unlock(); }
+export function setLook(l) { ctl.look = l; keepWheel(); input.scoped = false; saveCtl(); if (input.playing) needLock() ? lock() : unlock(); hooks.onMode(input.mode, input.kind); }
+export function clearInput() { held.clear(); order.length = 0; edge.clear(); moved[0] = moved[1] = 0; stick.x = stick.y = 0; stick.id = null; input.scoped = input.ducked = input.strafing = false; shift = pend = null; latchDrift = latchTurn = jetIn = 0; spin.on = false; trail.length = 0; home = null; calm = 0; used = false; closeWheel(); }
 /* call this after a new life: keeps the aim, forgets everything else */
 export const resetLife = clearInput;
 /* on = the player controls the body. online: leaving the page asks first. watch: only looking on, the cursor stays free for the menu button. Call it from a click, the browser wants that for the mouse */
-export function setPlaying(on, o = {}) { if (o.online !== undefined) online = o.online; watching = !!o.watch; if (input.playing === on) { if (on && needLock() && !input.locked) lock(); return; } input.playing = on; clearInput(); ex.reset(cur.x); ey.reset(cur.y); if (on) { guardHistory(); if (needLock()) lock(); } else unlock(); }
+export function setPlaying(on, o = {}) { if (o.online !== undefined) online = o.online; watching = !!o.watch; if (input.playing === on) { if (on && needLock() && !input.locked) lock(); return; } input.playing = on; clearInput(); parked = on ? [cur.x, cur.y] : null; ex.reset(cur.x); ey.reset(cur.y); if (on) { guardHistory(); if (needLock()) lock(); } else unlock(); }
 export async function lock() {
   wantLock = true; if (!canvas || document.pointerLockElement === canvas) return; if (!canvas.requestPointerLock) return softLock();
   try { await (input.mode === 'hands' ? canvas.requestPointerLock({ unadjustedMovement: true }) : canvas.requestPointerLock()); lockFails = 0; } catch { try { await canvas.requestPointerLock(); lockFails = 0; } catch (e) { input.lockError = `${e.name}: ${e.message}`; if (!wantLock) return; if (++lockFails > 2) return softLock(); hooks.onLock(false); /* Chrome refuses for about a second after Esc: ask again by ourselves */ clearTimeout(lockAgain); lockAgain = setTimeout(() => { if (wantLock && input.playing && !input.locked) lock(); }, 1400); } }
@@ -252,13 +299,14 @@ export function nearButton(x, y, max = 28) {
 }
 function hold(code) { if (held.has(code)) return false; held.add(code); order.push(code); if (order.length > 24) order.splice(0, 12); return true; }
 const lift = (code) => { held.delete(code); };
-function flash(i) { finger.i = i; finger.n++; finger.t = performance.now(); hooks.onFinger(i, ctl.fa[i]); }
-/* one click or key in link mode. true = used */
+function flash(i) { clicked.i = i; clicked.n++; clicked.count[i]++; clicked.t = performance.now(); hooks.onClicked(i, doing(i)); }
+/* one click in link mode: left, middle or right (1, 2, 3 on a keyboard do the same). true = used. The same click twice within a blink is one click; the time comes from the event, so a slow picture never eats a real one */
+const lastAt = [-1e9, -1e9, -1e9];
 function linkClick(code, e) {
-  let i = ctl.fi.indexOf(code); if (i < 0 && /^kDigit[1-5]$/.test(code) && !(e.target?.matches?.('input'))) i = +code[6] - 1; const plain = code === 'm0', ui = e.target?.closest?.(UI);
-  if (i < 0 && !plain) return false; if (i >= 0) flash(i);
-  if (!input.playing || (cur.ui && !input.locked && !wheel.on)) { /* menus: every finger presses the button under or beside the cursor */ if (plain && ui) return false; const b = nearButton(cur.x, cur.y, ctl.magnet ? 28 : 1); if (b) { b.focus?.({ preventScroll: true }); b.click(); return true; } return false; }
-  if (needLock() && !input.locked) { lock(); return true; } if (i < 0) return false; if (watching) return true; if (wheel.on) { pickWheel(); return true; } act(ctl.fa[i]); return true;
+  const i = /^m[0-2]$/.test(code) ? +code[1] : /^kDigit[1-3]$/.test(code) && !e.target?.matches?.('input') ? +code[6] - 1 : -1; if (i < 0) return false; const n = e.timeStamp || performance.now(), plain = code === 'm0', ui = e.target?.closest?.(UI); if (n - lastAt[i] < 240) return true; lastAt[i] = n; flash(i);
+  if (input.playing && !input.locked && !wheel.on && !watching) { const q = switchAt(cur.x, cur.y); if (q >= 0) { switchClick(q); return true; } }
+  if (!input.playing || (cur.ui && !input.locked && !wheel.on)) { /* menus: every click presses the button under or beside the cursor */ if (plain && ui) return false; const b = nearButton(cur.x, cur.y, ctl.magnet ? 28 : 1); if (b) { b.focus?.({ preventScroll: true }); b.click(); return true; } return false; }
+  if (needLock() && !input.locked) { lock(); return true; } if (watching) return true; if (wheel.on) { pickWheel(); return true; } act(doing(i)); return true;
 }
 function handsDown(code) {
   if (!input.playing) return false; const k = ctl.keys; if (!hold(code)) return true;
@@ -276,7 +324,7 @@ export function initInput(cv, h = {}) {
   addEventListener('mousedown', (e) => {
     if (fromTouch()) return; const code = 'm' + e.button; if (e.button) e.preventDefault(); cur.x = e.clientX || cur.x; cur.y = e.clientY || cur.y; hooks.onAny(); harden();
     if (learn.on) { if (e.target.closest?.('[data-skip]')) return; e.preventDefault(); e.stopPropagation(); eat = performance.now(); const f = learn.on; return void f(code); }
-    if (input.mode === 'link') { if (linkClick(code, e)) { e.preventDefault(); if (code === 'm0' && !input.playing) eat = performance.now(); } return; }
+    if (input.mode === 'link') { if (linkClick(code, e)) { e.preventDefault(); if (code === 'm0') eat = performance.now(); } return; }
     if (input.mode !== 'hands') return; if (input.playing && needLock() && !input.locked && !e.target.closest?.(UI)) return void lock(); if (handsDown(code)) e.preventDefault();
   }, true);
   /* a click that already did its work must not press something a second time */
@@ -322,7 +370,7 @@ function touchAct(a, down) { if (a === 'fire' || a === 'grapple') { if (down) ho
 /* ---- resting on a button presses it (optional), and the button that a near miss would press is marked */
 let dwellEl = null, dwellT = 0, nearEl = null, uiLast = 0;
 function uiLoop(n) {
-  requestAnimationFrame(uiLoop); const dt = Math.min(.05, (n - uiLast) / 1000 || 0); uiLast = n; const active = input.mode === 'link' && !learn.on && cur.inside && !(input.playing && input.locked); const b = active ? nearButton(cur.x, cur.y, ctl.magnet ? 28 : 1) : null;
+  requestAnimationFrame(uiLoop); const dt = Math.min(.05, (n - uiLast) / 1000 || 0); uiLast = n; const active = input.mode === 'link' && !learn.on && cur.inside && !(input.playing && (input.locked || wheel.on)); const b = active ? nearButton(cur.x, cur.y, ctl.magnet ? 28 : 1) : null;
   if (b !== nearEl) { nearEl?.classList.remove('near'); nearEl = b; nearEl?.classList.add('near'); } const d = ctl.dwell && b && !b.matches('input') ? b : null; if (d !== dwellEl) { dwellEl?.style.removeProperty('--dw'); dwellEl = d; dwellT = 0; } if (!d || dwellT < 0) return;
   dwellT += dt; d.style.setProperty('--dw', Math.min(1, dwellT / ctl.dwellT)); if (dwellT >= ctl.dwellT) { dwellT = -1; d.style.removeProperty('--dw'); d.click(); }
 }
