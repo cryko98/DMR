@@ -260,16 +260,18 @@ export function assist(v, targets, dt) {
     const f = (v.fov || BASE_FOV) / BASE_FOV; let best = null, bw = 0, bx = 0, by = 0, br = 0;
     for (const t of targets) {
       if (!t || t.vis === false) continue; const x = t.p[0] - v.eye[0], y = t.p[1] - v.eye[1], z = t.p[2] - v.eye[2], fl = Math.hypot(x, z), dist = Math.hypot(fl, y); if (dist < 1.5 || dist > 260) continue;
-      let a = Math.atan2(x, z) - vh; a = Math.atan2(Math.sin(a), Math.cos(a)); const b = Math.atan2(y, fl) - vp, r = Math.atan((t.r || .45) / dist), cone = mind ? r * 2 + .1 * Math.max(.22, f) : r * 1.4 + .055 * Math.max(.18, f), ang = Math.hypot(a * Math.cos(v.p), b), w = 1 - smooth01((ang - r * .5) / cone); if (w > bw) { bw = w; best = t; bx = a; by = b; br = r; }
+      let a = Math.atan2(x, z) - vh; a = Math.atan2(Math.sin(a), Math.cos(a)); const b = Math.atan2(y, fl) - vp, r = Math.atan((t.r || .45) / dist), cone = mind ? r * 2.6 + .15 * Math.max(.28, f) : r * 1.4 + .055 * Math.max(.18, f), ang = Math.hypot(a * Math.cos(v.p), b), w = 1 - smooth01((ang - r * .5) / cone); if (w > bw) { bw = w; best = t; bx = a; by = b; br = r; }
     }
     if (best && bw > .01) {
-      const ang = Math.hypot(bx, by), toward = ang > 1e-5 ? (dh * bx + dp * by) / (m * ang) : 1, w = bw * k; A.w = w; const slow = 1 - (toward < -.2 ? .22 : .46) * w; dh *= slow; dp *= slow;
+      const ang = Math.hypot(bx, by), toward = ang > 1e-5 ? (dh * bx + dp * by) / (m * ang) : 1, w = bw * k; A.w = w; const slow = 1 - (toward < -.2 ? .22 : mind ? .58 : .46) * w; dh *= slow; dp *= slow;
       if (toward > -.35 && ang > br * .85) { /* the lean: at most a share of the player's own movement, and never past the target */ const pull = Math.min(m * .42 * w * (.65 + .35 * toward), .75 * f * dt, ang * .3); dh += bx / ang * pull; dp += by / ang * pull; }
-      if (mind && !wheel.on && strip.at < 0 && !spin.on && !home && (m < 1e-6 || toward > -.35) && ang > br * .3) { const pull = Math.min(ang * (1 - Math.exp(-dt * 6.5 * w)), 1.1 * Math.max(.3, f) * dt); dh += bx / ang * pull; dp += by / ang * pull; }
+      if (mind && !wheel.on && strip.at < 0 && !spin.on && !home && (m < 1e-6 || toward > -.35) && ang > br * .3) { const pull = Math.min(ang * (1 - Math.exp(-dt * 11 * w)), 1.9 * Math.max(.35, f) * dt); dh += bx / ang * pull; dp += by / ang * pull; }
     }
   }
   A.dh = dh + sp; A.dp = dp; return A;
 }
+/* Neuralink without the scope: the arm holds the gun steadier, up to 80% less spread */
+export const steadyHip = (scopeK) => (input.mode === 'link' && scopeK < .85 ? 1 - .8 * ctl.assist : 1);
 /* shown in the lobby and on the score board */
 export const assistLabel = (kind = input.kind, mode = input.mode) => { const k = mode === 'link' ? ctl.assist : mode === 'touch' ? ctl.tAssist : 0, n = mode === 'link' ? 'Neuralink' : mode === 'touch' ? 'Touch' : 'Mouse and keyboard'; return mode === 'hands' ? n : `${n} · aim assist ${k > 0 ? 'on ' + Math.round(k * 100) + '%' : 'off'}`; };
 

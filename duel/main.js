@@ -117,7 +117,7 @@ function die(by, sea) { const me = g.me; you.dead = .001; you.killer = by; you.s
 /* ================================================================== bullets */
 const RANGE = 340; function endOf(o, d) { const h = P.ray(o, d, RANGE); return h ? [h.p ? h.p[0] : o[0] + d[0] * h.t, o[1] + d[1] * h.t, o[2] + d[2] * h.t] : [o[0] + d[0] * RANGE, o[1] + d[1] * RANGE, o[2] + d[2] * RANGE]; }
 function shoot(h, p) {
-  const me = g.me, b = me.body, a = me.arms, o = P.eyeOf(b, [0, 0, 0]), d = [...P.aimDir(h, p, P.spreadOf(a.gun, b, a.scopeK), rand, [0, 0, 0])]; const s = P.newShot(o, d, a.gun, 'me'), r = { s, o: [...o], d, who: me, snap: me.trk.snap(b), h, p, t0: g.clock(), mine: true, decide: true }; shots.push(r); g.send(state(true), true); g.fired(r);
+  const me = g.me, b = me.body, a = me.arms, o = P.eyeOf(b, [0, 0, 0]), d = [...P.aimDir(h, p, P.spreadOf(a.gun, b, a.scopeK) * I.steadyHip(a.scopeK), rand, [0, 0, 0])]; const s = P.newShot(o, d, a.gun, 'me'), r = { s, o: [...o], d, who: me, snap: me.trk.snap(b), h, p, t0: g.clock(), mine: true, decide: true }; shots.push(r); g.send(state(true), true); g.fired(r);
   view.muzzleWorld(v1, G.camera); const m = [v1.x, v1.y, v1.z]; fx.muzzle(m, d, a.gun, true); fx.tracer(m, endOf(o, d), a.gun); A.shot(a.gun, null, true); view.fire(); const q = P.GUNS[a.gun], k = lerp(1, .55, a.scopeK) * (me.kind === 'link' ? .8 : 1) * (ctl.shake ? 1 : .7); you.vp += q.kick * 11 * k; you.vh += (rand() - .5) * q.kickSide * 16 * k; if (b.p[1] > -1) fx.dust([m[0], b.p[1] + .05, m[2]], [d[0] * 2, .4, d[2] * 2], .35);
   me.fireT = 0; G.ripple(m[0] + d[0], m[1] + d[1], m[2] + d[2], .5);
 }
