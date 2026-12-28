@@ -14,7 +14,7 @@ export const entity = (id, name, kind) => ({ id, name, kind, body: P.newBody(kin
 
 export class LocalGame {
   constructor({ mode, level, name, kind }, onEvent) {
-    this.online = false; this.say = onEvent; this.mode = level === 'range' ? 'practice' : mode; this.level = level; this.t = 0; const foeKind = kind === 'link' ? 'hands' : 'link', seats = [{ id: 'me', name, kind }]; if (level !== 'range') seats.push({ id: 'bot', name: `${level[0].toUpperCase()}${level.slice(1)} bot`, kind: foeKind });
+    this.online = false; this.say = onEvent; this.mode = level === 'range' ? 'practice' : mode; this.level = level; this.t = 0; const foeKind = kind === 'link' ? 'hands' : 'link', seats = [{ id: 'me', name, kind }]; if (level !== 'range') seats.push({ id: 'bot', name: `${level[0].toUpperCase()}${level.slice(1)} bot`, kind: foeKind, tough: false });
     this.m = Q.newMatch(this.mode, seats, (Math.random() * 1e9) | 0); this.me = entity('me', name, kind); this.foe = seats[1] ? entity('bot', seats[1].name, foeKind) : null; this.rand = P.rng((Math.random() * 1e9) | 0);
     this.all = this.foe ? [this.me, this.foe] : [this.me]; for (const e of this.all) e.arms = Q.playerOf(this.m, e.id).arms; if (this.foe) { this.bot = new Bot(level, (Math.random() * 1e6) | 0); this.bot.tricky = this.mode !== 'duel'; } this.sync();
   }

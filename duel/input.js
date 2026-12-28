@@ -31,7 +31,7 @@ export const plain = (k) => ({ scope: 'Scope', trick: 'Wheel', jump: 'Jump', str
 export const TRICKS = { t360: { id: '360', yaw: TAU, time: .62 }, t540: { id: '540', yaw: TAU * 1.5, time: .8, jet: 1 }, t720: { id: '720', yaw: TAU * 2, time: .98, jet: 1 }, backflip: { id: 'backflip', yaw: 0, time: .85, jet: 1 }, barrel: { id: 'barrel', yaw: 0, time: .8 }, behind: { id: 'behind', yaw: 0, time: .7 } };
 export const KEYS = { fwd: 'Forward', back: 'Back', left: 'Left', right: 'Right', jump: 'Jump, double jump', crouch: 'Crouch and slide', sprint: 'Sprint, steady aim', reload: 'Reload', grapple: 'Grapple', dash: 'Dash', gun1: 'Longhorn', gun2: 'DMR', gun3: 'Rattler', inspect: 'Inspect', taunt: 'Taunt', score: 'Score board' };
 const DEFAULTS = {
-  pref: '', /* link */ look: 'cursor', sens: 1, smooth: .4, dead: .12, scopeSens: .7, assist: .6, autoStrafe: true, autoReload: true, steady: true, dwell: false, dwellT: .8, magnet: true, invert: false, trick: 't720',
+  pref: '', /* link */ look: 'cursor', sens: 1, smooth: .4, dead: .12, scopeSens: .7, assist: .85, tune: 2, autoStrafe: true, autoReload: true, steady: true, dwell: false, dwellT: .8, magnet: true, invert: false, trick: 't720',
   /* what the left, middle and right click do: the first one at the start of a match, then what their switch goes through */
   cl: [['fire', 'reload', 'swap', 'score'], ['move', 'trick', 'jump', 'stop'], ['scope', 'trick', 'jump', 'duck']],
   /* pages of five. Touch players only have the first two */ wheel: ['swap', 'reload', 'duck', 'strafe', 'grapple', 't360', 't720', 'backflip', 'barrel', 'menu', 't540', 'behind', 'turn', 'dash', 'look', 'gun1', 'gun2', 'gun3', 'inspect', 'taunt'],
@@ -40,7 +40,7 @@ const DEFAULTS = {
   /* touch */ tSens: 1, tScope: .7, tAssist: .5,
   /* picture and sound, used by main.js */ fov: 62, tier: 'auto', vol: .8, volUi: .6, volWorld: .8, minimap: false, shake: true, name: '',
 };
-const RANGE = { sens: [.2, 4], smooth: [0, 1], dead: [0, .4], scopeSens: [.2, 1.5], assist: [0, 1], dwellT: [.4, 2], mSens: [.1, 5], mScope: [.2, 2], tSens: [.3, 3], tScope: [.2, 1.5], tAssist: [0, 1], fov: [50, 80], vol: [0, 1], volUi: [0, 1], volWorld: [0, 1] };
+const RANGE = { sens: [.2, 4], smooth: [0, 1], dead: [0, .4], scopeSens: [.2, 3], assist: [0, 1], dwellT: [.4, 2], mSens: [.1, 5], mScope: [.2, 2], tSens: [.3, 3], tScope: [.2, 1.5], tAssist: [0, 1], fov: [50, 80], vol: [0, 1], volUi: [0, 1], volWorld: [0, 1] };
 const fresh = () => JSON.parse(JSON.stringify(DEFAULTS));
 export const ctl = fresh();
 /* somebody has to shoot and somebody has to open the wheel */
@@ -52,7 +52,7 @@ export const isOld = (o) => !!o && typeof o === 'object' && !o.cl && ('fi' in o 
 function migrate(o) { const n = { ...o, look: 'cursor' }, w = o.wheel; delete n.fi; delete n.fa; delete n.wheel; if (Array.isArray(w) && w.length === 10) { const a = w.map((q, i) => (pickable(q) ? q : DEFAULTS.wheel[i])); n.wheel = [...a, ...DEFAULTS.wheel.filter((q) => !a.includes(q)), ...DEFAULTS.wheel].slice(0, 20); } return n; }
 /* takes only values that make sense, so an old or broken save can never break the controls */
 export function applyCtl(o) {
-  if (!o || typeof o !== 'object') return ctl; if (isOld(o)) o = migrate(o);
+  if (!o || typeof o !== 'object') return ctl; if (isOld(o)) o = migrate(o); if (!(o.tune >= 2)) o = { ...o, tune: 2, assist: o.assist === 0 ? 0 : Math.max(.85, +o.assist || 0) }; /* the aim help became stronger: older saves get it once */
   for (const k in DEFAULTS) {
     const v = o[k], d = DEFAULTS[k]; if (v === undefined || v === null) continue;
     if (k === 'cl') ctl.cl = cleanClicks(v); else if (k === 'keys') { for (const q in d) if (/^[km]\w+$/.test(v[q])) ctl.keys[q] = v[q]; } else if (Array.isArray(d)) { if (Array.isArray(v) && v.length === d.length) ctl[k] = v.map((q, i) => (pickable(q) ? q : d[i])); } else if (RANGE[k]) { if (Number.isFinite(v)) ctl[k] = clamp(v, ...RANGE[k]); } else if (typeof v === typeof d) ctl[k] = v;
@@ -62,7 +62,7 @@ export function applyCtl(o) {
 export function saveCtl() { try { localStorage.setItem(KEY, JSON.stringify(ctl)); } catch { /* private window */ } hooks.onSettings(ctl); }
 export function resetCtl(keys) { const d = fresh(); for (const k of keys || Object.keys(d)) ctl[k] = d[k]; saveCtl(); }
 export const range = (k) => RANGE[k];
-(() => { let o = null; try { o = JSON.parse(localStorage.getItem(KEY)); } catch { /* private window, broken text or not a browser */ } applyCtl(o); if (isOld(o)) try { localStorage.setItem(KEY, JSON.stringify(ctl)); } catch { /* full or private */ } })();
+(() => { let o = null; try { o = JSON.parse(localStorage.getItem(KEY)); } catch { /* private window, broken text or not a browser */ } applyCtl(o); if (o && (isOld(o) || !(o.tune >= 2))) try { localStorage.setItem(KEY, JSON.stringify(ctl)); } catch { /* full or private */ } })();
 
 export const inputName = (c) => (!c ? 'Not set' : { m0: 'Left click', m1: 'Middle click', m2: 'Right click', m3: 'Mouse button 4', m4: 'Mouse button 5' }[c] || { Space: 'Space', ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift', ControlLeft: 'Left Ctrl', AltLeft: 'Left Alt' }[c.slice(1)] || c.slice(1).replace(/^(Key|Digit)/, '').replace(/^Arrow/, 'Arrow ').replace(/^Numpad/, 'Num '));
 
@@ -200,7 +200,7 @@ const zoom = () => Math.tan(view.fov * Math.PI / 360) / Math.tan(BASE_FOV_RAD() 
 export function readInput(dt, body) {
   dt = clamp(dt, .0005, .1); R.body = body || null; const link = input.mode === 'link', touch = input.mode === 'touch', cursorLook = link && ctl.look === 'cursor'; R.dh = R.dp = R.mx = R.mz = R.spinH = 0; R.manual = false; R.aim.x = R.aim.y = 0; cur.ui = cur.ui?.isConnected ? cur.ui : null;
   /* cursor, cleaned */
-  const ox = cur.fx, oy = cur.fy, c = cutoff(); cur.fx = ex.go(cur.x, dt, c, .012); cur.fy = ey.go(cur.y, dt, c, .012); cur.vx = (cur.fx - ox) / dt; cur.vy = (cur.fy - oy) / dt;
+  const ox = cur.fx, oy = cur.fy, c = cutoff() * (input.scoped ? 1.7 : 1.2); cur.fx = ex.go(cur.x, dt, c, .012); cur.fy = ey.go(cur.y, dt, c, .012); cur.vx = (cur.fx - ox) / dt; cur.vy = (cur.fy - oy) / dt;
   let dx = moved[0], dy = moved[1]; moved[0] = moved[1] = 0;
   if (!input.playing) { edge.clear(); return clearR(); }
   if (link) { [dx, dy] = clean(dx, dy, dt, c); if (wheel.on) { moveWheel(dx, dy, dt); dx = dy = 0; } }
@@ -209,8 +209,8 @@ export function readInput(dt, body) {
   if (cursorLook) {
     const turn = mayTurn(dt); if (shift) { const o = smooth01(shift.t / .14); shift.t += dt; const n = smooth01(shift.t / .14); R.dh += shift.h * (n - o); R.dp += shift.p * (n - o); if (shift.t >= .14) shift = null; }
     if (home && !spin.on && R.body) { const a = home.h - R.body.h, h = Math.atan2(Math.sin(a), Math.cos(a)), p = home.p - R.body.pitch, k = 1 - Math.exp(-dt * 26); home.t += dt; if (home.t > .5 || Math.hypot(h, p) < 2e-4) home = null; else { R.dh += h * k; R.dp += p * k; } }
-    if (!input.scoped) { if (!wheel.on && cur.inside && !cur.ui && turn) rateLook(dt); const a = aimPoint(); R.aim.x = a[0]; R.aim.y = a[1]; } else if (turn) { const k = .003 * ctl.sens * ctl.scopeSens * z; R.dh -= dx * k; R.dp -= dy * k * (ctl.invert ? -1 : 1); if (cur.inside && !wheel.on) edgeLook(dt, z); }
-  } else if (link) { const k = .003 * ctl.sens * (input.scoped ? ctl.scopeSens * z : 1); R.dh -= dx * k; R.dp -= dy * k * (ctl.invert ? -1 : 1); } else if (touch) { const k = .0052 * ctl.tSens * (input.scoped ? ctl.tScope * z : 1); R.dh -= dx * k; R.dp -= dy * k; } else { const k = .0022 * ctl.mSens * (input.scoped ? ctl.mScope * z : 1); R.dh -= dx * k; R.dp -= dy * k * (ctl.mInvert ? -1 : 1); }
+    if (!input.scoped) { if (!wheel.on && cur.inside && !cur.ui && turn) rateLook(dt); const a = aimPoint(); R.aim.x = a[0]; R.aim.y = a[1]; } else if (turn) { const k = .0052 * ctl.sens * ctl.scopeSens * z; R.dh -= dx * k; R.dp -= dy * k * (ctl.invert ? -1 : 1); if (cur.inside && !wheel.on) edgeLook(dt, z); }
+  } else if (link) { const k = (input.scoped ? .0052 : .004) * ctl.sens * (input.scoped ? ctl.scopeSens * z : 1); R.dh -= dx * k; R.dp -= dy * k * (ctl.invert ? -1 : 1); } else if (touch) { const k = .0052 * ctl.tSens * (input.scoped ? ctl.tScope * z : 1); R.dh -= dx * k; R.dp -= dy * k; } else { const k = .0022 * ctl.mSens * (input.scoped ? ctl.mScope * z : 1); R.dh -= dx * k; R.dp -= dy * k * (ctl.mInvert ? -1 : 1); }
   if (Math.abs(R.dh) > .0004) lastSide = R.dh > 0 ? 1 : -1;
   /* moving */
   const k = ctl.keys, on = (a) => held.has(a);
@@ -240,30 +240,32 @@ function clean(dx, dy, dt, c) {
 }
 /* cursor look: the further from the middle, the faster it turns. In the rest zone the view stands still and only the gun follows */
 function rateLook(dt) {
-  const H = innerHeight / 2, W = Math.min(innerWidth / 2, H * 1.7), x = (cur.fx - innerWidth / 2) / W, y = cur.fy > H ? (cur.fy - H) / (floorY() - H) : (cur.fy - H) / H, dz = .1 + ctl.dead * 1.1, f = (v, z) => { const l = Math.abs(v); return l < z ? 0 : Math.sign(v) * Math.pow(clamp((l - z) / (1 - z), 0, 1), 1.6); };
-  R.dh -= f(x, dz) * 3.1 * ctl.sens * dt; R.dp -= f(y, dz + .1) * 1.5 * ctl.sens * dt * (ctl.invert ? -1 : 1);
+  const H = innerHeight / 2, W = Math.min(innerWidth / 2, H * 1.7), x = (cur.fx - innerWidth / 2) / W, y = cur.fy > H ? (cur.fy - H) / (floorY() - H) : (cur.fy - H) / H, dz = .1 + ctl.dead * 1.1, f = (v, z) => { const l = Math.abs(v); return l < z ? 0 : Math.sign(v) * Math.pow(clamp((l - z) / (1 - z), 0, 1), 1.4); };
+  R.dh -= f(x, dz) * 4.2 * ctl.sens * dt; R.dp -= f(y, dz + .1) * 2.1 * ctl.sens * dt * (ctl.invert ? -1 : 1);
 }
 /* scoped cursor look: the view follows the cursor one to one; at the border it keeps turning */
-function edgeLook(dt, z) { const m = .1, x = cur.fx / innerWidth, y = cur.fy > innerHeight / 2 ? Math.min(1, cur.fy / floorY()) : cur.fy / innerHeight, f = (v) => (v < m ? (v - m) / m : v > 1 - m ? (v - 1 + m) / m : 0); R.dh -= f(x) * 1.6 * z * ctl.sens * dt; R.dp -= f(y) * 1.1 * z * ctl.sens * dt * (ctl.invert ? -1 : 1); }
+function edgeLook(dt, z) { z = Math.sqrt(z); const m = .16, x = cur.fx / innerWidth, y = cur.fy > innerHeight / 2 ? Math.min(1, cur.fy / floorY()) : cur.fy / innerHeight, f = (v) => (v < m ? (v - m) / m : v > 1 - m ? (v - 1 + m) / m : 0); R.dh -= f(x) * 2.1 * z * ctl.sens * dt; R.dp -= f(y) * 1.4 * z * ctl.sens * dt * (ctl.invert ? -1 : 1); }
 
 /* ------------------------------------------------------------------ aim assist, like on a console: open, adjustable, never a lock-on
    view = {h, p, eye:[x,y,z], fov, dh, dp, spinH}   (dh, dp, spinH straight from readInput)
    targets = [{p:[x,y,z] chest, r: half width in m, vis: true when nothing is in between}]
    returns {dh, dp, w}: what to really add to the view. w = 0..1 how strong it works (for the crosshair).
-   It slows the aim near a target and leans to it only while the player is moving the aim. Without movement it does nothing. */
+   It slows the aim near a target and leans to it while the player is moving the aim. For the Neuralink it is stronger: near a target in plain sight
+   the aim also settles on it by itself, softly, and moving away always wins. Its strength is a slider, and everybody sees that it is on. */
 const A = { dh: 0, dp: 0, w: 0 };
 export const assistStrength = () => (input.mode === 'link' ? ctl.assist : input.mode === 'touch' ? ctl.tAssist : 0);
 export function assist(v, targets, dt) {
-  let dh = v.dh || 0, dp = v.dp || 0; const sp = v.spinH || 0, k = assistStrength(), m = Math.hypot(dh, dp); A.w = 0;
-  if (k > 0 && m > 1e-6 && targets) {
+  let dh = v.dh || 0, dp = v.dp || 0, vh = v.h, vp = v.p; const mind = input.mode === 'link'; if (mind && ctl.look === 'cursor' && !input.scoped && input.playing) { /* the gun points at the cursor, not at the middle */ const [a, b] = cursorAngle(); vh -= a; vp += b; } const sp = v.spinH || 0, k = assistStrength(), m = Math.hypot(dh, dp); A.w = 0;
+  if (k > 0 && (mind || m > 1e-6) && targets) {
     const f = (v.fov || BASE_FOV) / BASE_FOV; let best = null, bw = 0, bx = 0, by = 0, br = 0;
     for (const t of targets) {
       if (!t || t.vis === false) continue; const x = t.p[0] - v.eye[0], y = t.p[1] - v.eye[1], z = t.p[2] - v.eye[2], fl = Math.hypot(x, z), dist = Math.hypot(fl, y); if (dist < 1.5 || dist > 260) continue;
-      let a = Math.atan2(x, z) - v.h; a = Math.atan2(Math.sin(a), Math.cos(a)); const b = Math.atan2(y, fl) - v.p, r = Math.atan((t.r || .45) / dist), cone = r * 1.4 + .055 * Math.max(.18, f), ang = Math.hypot(a * Math.cos(v.p), b), w = 1 - smooth01((ang - r * .5) / cone); if (w > bw) { bw = w; best = t; bx = a; by = b; br = r; }
+      let a = Math.atan2(x, z) - vh; a = Math.atan2(Math.sin(a), Math.cos(a)); const b = Math.atan2(y, fl) - vp, r = Math.atan((t.r || .45) / dist), cone = mind ? r * 2 + .1 * Math.max(.22, f) : r * 1.4 + .055 * Math.max(.18, f), ang = Math.hypot(a * Math.cos(v.p), b), w = 1 - smooth01((ang - r * .5) / cone); if (w > bw) { bw = w; best = t; bx = a; by = b; br = r; }
     }
     if (best && bw > .01) {
       const ang = Math.hypot(bx, by), toward = ang > 1e-5 ? (dh * bx + dp * by) / (m * ang) : 1, w = bw * k; A.w = w; const slow = 1 - (toward < -.2 ? .22 : .46) * w; dh *= slow; dp *= slow;
       if (toward > -.35 && ang > br * .85) { /* the lean: at most a share of the player's own movement, and never past the target */ const pull = Math.min(m * .42 * w * (.65 + .35 * toward), .75 * f * dt, ang * .3); dh += bx / ang * pull; dp += by / ang * pull; }
+      if (mind && !wheel.on && strip.at < 0 && !spin.on && !home && (m < 1e-6 || toward > -.35) && ang > br * .3) { const pull = Math.min(ang * (1 - Math.exp(-dt * 6.5 * w)), 1.1 * Math.max(.3, f) * dt); dh += bx / ang * pull; dp += by / ang * pull; }
     }
   }
   A.dh = dh + sp; A.dp = dp; return A;

@@ -8,6 +8,8 @@ export const MODES = {
   practice: { id: 'practice', name: 'PRACTICE', goal: 0, time: Infinity, drones: 8, points: 'trick' },
 };
 export const COUNTDOWN = 4, RESPAWN = 2.5, SHIELD = 1.2, SUDDEN = 90, REGEN_WAIT = 5, REGEN = 40, DRONE_BACK = 3, DRONE_R = 0.42, DRONE_V = 5.5, FALL_POINTS = 150;
+/* the Mind side against the Hands side: any hit of Mind is enough, Mind itself takes three (two when one of them is a head shot). Shown on the title and in How to play */
+export const TOUGH = { body: 34, head: 66 };
 export const GUN_LIST = ['longhorn', 'dmr', 'rattler'];
 
 // ------------------------------------------------------------------ weapon state of one player (times in seconds)
@@ -34,7 +36,7 @@ export function newMatch(mode, seats, seed = 1) {
   const a = openingSpawns(m.rand); m.players.forEach((p, i) => spawnPlayer(m, p, a[i % 2])); tickDrones(m); return m;
 }
 export function addPlayer(m, s) {
-  const p = { id: s.id, name: s.name || '', kind: s.kind || 'hands', hp: HP, alive: true, score: 0, tagouts: 0, falls: 0, trick: 0, best: 0, bestTags: [], streak: 0, shots: 0, hits: 0, respawn: 0, shield: 0, hurtT: 99, lastBy: '', lastSpawn: -1, spawn: null, arms: newArms() };
+  const p = { id: s.id, name: s.name || '', kind: s.kind || 'hands', tough: s.tough ?? s.kind === 'link', hp: HP, alive: true, score: 0, tagouts: 0, falls: 0, trick: 0, best: 0, bestTags: [], streak: 0, shots: 0, hits: 0, respawn: 0, shield: 0, hurtT: 99, lastBy: '', lastSpawn: -1, spawn: null, arms: newArms() };
   m.players.push(p); return p;
 }
 export const playerOf = (m, id) => m.players.find(p => p.id === id) || null;
@@ -111,7 +113,7 @@ export function applyHit(m, by, hit, gun, trick = null) {
     say(m, { e: 'drone', by, id: d.id, p: hit.p, score: res.score, tags: res.tags }); return res;
   }
   if (hit.kind !== 'player') return res; const b = playerOf(m, hit.id); if (!b || !b.alive || b === a) return res; if (b.shield > 0) { res.blocked = true; return res; }
-  a.hits++; res.dmg = damage(gun, hit.part, hit.power); b.hp -= res.dmg; b.hurtT = 0; b.lastBy = by;
+  a.hits++; res.dmg = damage(gun, hit.part, hit.power); if (a.tough && !b.tough) res.dmg = Math.max(res.dmg, HP); else if (b.tough && !a.tough) res.dmg = Math.min(res.dmg, hit.part === 'head' ? TOUGH.head : TOUGH.body); b.hp -= res.dmg; b.hurtT = 0; b.lastBy = by;
   if (b.hp > 0) { say(m, { e: 'hurt', by, id: b.id, dmg: res.dmg, hp: b.hp, part: hit.part, p: hit.p }); return res; }
   res.out = true; down(m, b); a.tagouts++; a.streak++; score(m, a, trick, res, hit, gun);
   const e = say(m, { e: 'tagout', by, id: b.id, part: hit.part, gun, p: hit.p, dist: hit.dist, score: res.score, tags: res.tags, streak: a.streak, first: m.first }); m.first = false;

@@ -7,13 +7,13 @@ import { newStunt, stepStunt } from './tricks.js';
 
 /**
  * react: seconds until a newly seen enemy is noticed; lag: how old the picture is that it aims at; turn: rad/s;
- * shake: aim error in rad; settle: extra error right after spotting somebody; hold: wait before the trigger; tol: how exact it wants to be;
+ * rest: a pause after every shot; shake: aim error in rad; settle: extra error right after spotting somebody; hold: wait before the trigger; tol: how exact it wants to be;
  * lead: how well it leads a runner (1 = perfect); trick: chance of a trick shot; press: how eagerly it moves on the enemy.
  */
 export const LEVELS = {
-  rookie: { react: 0.62, lag: 0.2, turn: 3.6, shake: 0.0165, settle: 0.05, hold: 0.42, tol: 1.6, lead: 0.35, trick: 0.03, press: 0.35, strafe: 0.35, hop: 0.05, fov: 0.85, pistol: 0, name: 'Rookie' },
-  pro: { react: 0.34, lag: 0.13, turn: 7.5, shake: 0.0072, settle: 0.026, hold: 0.17, tol: 1, lead: 0.8, trick: 0.14, press: 0.6, strafe: 0.75, hop: 0.16, fov: 1, pistol: 9, name: 'Pro' },
-  legend: { react: 0.22, lag: 0.09, turn: 12, shake: 0.0038, settle: 0.014, hold: 0.08, tol: 0.8, lead: 0.95, trick: 0.24, press: 0.75, strafe: 1, hop: 0.24, fov: 1.05, pistol: 12, name: 'Legend' },
+  rookie: { react: 1.5, lag: 0.34, turn: 1.7, shake: 0.036, settle: 0.12, hold: 0.95, rest: 2.6, tol: 2.6, lead: 0.1, trick: 0, press: 0.15, strafe: 0.12, hop: 0, fov: 0.65, pistol: 0, name: 'Rookie' },
+  pro: { react: 0.7, lag: 0.2, turn: 4, shake: 0.0165, settle: 0.055, hold: 0.42, rest: 1.1, tol: 1.6, lead: 0.4, trick: 0.05, press: 0.4, strafe: 0.45, hop: 0.07, fov: 1, pistol: 9, name: 'Pro' },
+  legend: { react: 0.36, lag: 0.13, turn: 7.5, shake: 0.0078, settle: 0.028, hold: 0.18, rest: 0.3, tol: 1, lead: 0.8, trick: 0.24, press: 0.75, strafe: 1, hop: 0.24, fov: 1.05, pistol: 12, name: 'Legend' },
 };
 const V = NAV.n, TAU = Math.PI * 2, A = [0, 0, 0], E = [0, 0, 0], C = [0, 0, 0];
 const dist = (a, b) => Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2), flat = (a, b) => Math.sqrt((a[0] - b[0]) ** 2 + (a[2] - b[2]) ** 2);
@@ -31,7 +31,7 @@ export class Bot {
   /** Call at every spawn with the heading of the body. */
   reset(h = 0) {
     this.t = 0; this.h = h; this.pitch = 0; this.vh = this.vp = 0; this.eh = this.ep = 0; this.vis = false; this.visT = 0; this.lostT = 99; this.look = 0; this.know = false; this.k = [0, 0, 0]; this.kv = [0, 0, 0]; this.kAge = 99;
-    this.pi = 0; this.pn = 0; this.holdT = 0; this.plan = 'hunt'; this.planT = 0; this.side = 1; this.sideT = 0; this.stunt = null; this.spin = 0; this.stuntWait = 2 + this.rand() * 3; this.kick = 0; this.gun = ''; this.gunT = 0; this.scanT = 0; this.scan = 0; this.fireT = 9; this.jumpHeld = false; this.boltT = 0; this.nav.stop(); this.crouchT = 0;
+    this.pi = 0; this.pn = 0; this.holdT = 0; this.plan = 'hunt'; this.planT = 0; this.side = 1; this.sideT = 0; this.stunt = null; this.spin = 0; this.stuntWait = 2 + this.rand() * 3; this.kick = 0; this.gun = ''; this.gunT = 0; this.scanT = 0; this.scan = 0; this.fireT = 9; this.jumpHeld = false; this.boltT = 0; this.restT = 0; this.nav.stop(); this.crouchT = 0;
     this.main = this.rand() < 0.72 ? 'longhorn' : 'dmr'; this.wantScope = false; this.flown = false; this.stuckT = 0; this.px = 1e9;
   }
   gauss() { return Math.sqrt(-2 * Math.log(1 - this.rand() * 0.9999)) * Math.cos(TAU * this.rand()); }
@@ -110,10 +110,10 @@ export class Bot {
     else if (this.vis) { // trigger
       const off = Math.sqrt((wrap(th - this.h) * Math.cos(tp)) ** 2 + (tp - this.pitch) ** 2), ready = self.t >= arms.next && self.t >= arms.ready && !arms.reload && arms.ammo[arms.gun] > 0, clearView = o.scope ? arms.scopeK >= 0.86 : true, tol = Math.max(w * L.tol, o.scope ? 0.0015 : g.hip * 0.7);
       this.holdT = off < tol * 1.6 && clearView ? this.holdT + dt : Math.max(0, this.holdT - dt * 2);
-      if (ready && clearView && off < tol && this.holdT > L.hold * (arms.gun === 'longhorn' ? 1 : 0.6)) { o.fire = true; }
+      if (ready && clearView && this.restT <= 0 && off < tol && this.holdT > L.hold * (arms.gun === 'longhorn' ? 1 : 0.6)) { o.fire = true; }
     }
     o.h = wrap(this.h + this.spin); o.pitch = this.pitch;      // the kick comes after the shot
-    if (o.fire) { this.fireT = 0; this.holdT = 0; this.pitch += g.kick * (0.5 + this.rand() * 0.4); this.h += g.kickSide * (this.rand() - 0.5) * 2; this.eh += this.gauss() * L.shake * 0.8; if (arms.gun === 'longhorn') this.planT = Math.min(this.planT, 0.15); }
+    this.restT -= dt; if (o.fire) { this.restT = L.rest * (0.8 + this.rand() * 0.5); this.fireT = 0; this.holdT = 0; this.pitch += g.kick * (0.5 + this.rand() * 0.4); this.h += g.kickSide * (this.rand() - 0.5) * 2; this.eh += this.gauss() * L.shake * 0.8; if (arms.gun === 'longhorn') this.planT = Math.min(this.planT, 0.15); }
     return o;
   }
   doStunt(b, dt, o, arms, self) {
