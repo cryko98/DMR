@@ -24,6 +24,12 @@ body.run { cursor: default; }
 @keyframes rban { 0% { opacity: 0; transform: translateX(-50%) scale(.7); } 12% { opacity: 1; transform: translateX(-50%) scale(1.06); } 20% { transform: translateX(-50%) scale(1); } 78% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) translateY(-18px); } }
 .r-keys { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 10px; }
 .r-keys span { min-width: 104px; text-align: center; padding: 9px 12px; border-radius: 12px; background: rgba(10,7,24,.66); border: 1px solid #ffffff2e; transition: background .1s, border-color .1s, transform .1s; }
+.r-keys[hidden], .r-aim[hidden] { display: none; }
+.r-aim { position: absolute; left: 50%; bottom: max(40px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: 48vw; height: 34px; display: flex; gap: 4px; }
+.r-aim span { flex: 1; display: grid; place-items: center; border-radius: 9px; background: rgba(10,7,24,.66); border: 1px solid #ffffff2e; font: 800 11px var(--disp); letter-spacing: .06em; color: #cfc9e8; transition: background .1s, border-color .1s; }
+.r-aim span.is-on { background: #1ef2ff38; border-color: var(--cy); color: #fff; }
+.r-aim i { position: absolute; top: -9px; width: 16px; height: 16px; margin-left: -8px; left: 50%; border-radius: 50%; background: var(--cy); box-shadow: 0 0 16px var(--cy); }
+.r-aim small { position: absolute; left: 50%; top: 41px; transform: translateX(-50%); white-space: nowrap; font: 500 10px var(--mono); letter-spacing: .14em; color: #e6e2f7; text-shadow: 0 1px 4px #000; }
 .r-keys b { display: block; font: 800 12px var(--disp); letter-spacing: .06em; }
 .r-keys small { font: 500 9.5px var(--mono); letter-spacing: .1em; color: #a59fc6; text-transform: uppercase; }
 .r-keys span.is-on { background: var(--cy); border-color: var(--cy); transform: translateY(2px); }
