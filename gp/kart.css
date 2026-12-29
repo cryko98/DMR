@@ -30,6 +30,8 @@ body.kart { cursor: default; }
 @keyframes kban { 0% { opacity: 0; transform: translateX(-50%) scale(.6); } 12% { opacity: 1; transform: translateX(-50%) scale(1.08); } 20% { transform: translateX(-50%) scale(1); } 76% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) translateY(-18px); } }
 .k-wrong { position: absolute; left: 50%; top: 38%; transform: translateX(-50%); font: 900 clamp(20px, 4vw, 34px) var(--disp); padding: 10px 22px; border-radius: 12px; background: #ff2b4f; color: #fff; animation: kblink .6s steps(2) infinite; }
 @keyframes kblink { 50% { opacity: .35; } }
+.k-ring { position: fixed; left: 0; top: 0; border-radius: 50%; border: 2px solid #ffffff5c; background: #ffffff0a; pointer-events: none; }
+.k-ring i { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: var(--cy); box-shadow: 0 0 14px var(--cy); }
 .k-steer { position: absolute; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(44vw, 520px); height: 14px; border-radius: 7px; background: rgba(10,7,24,.7); border: 1px solid #ffffff3a; }
 .k-steer__mid { position: absolute; left: 50%; top: -5px; bottom: -5px; width: 2px; background: #ffffff66; }
 .k-steer i { position: absolute; top: 50%; left: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: var(--cy); box-shadow: 0 0 18px var(--cy); }

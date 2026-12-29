@@ -19,7 +19,7 @@ const isTouch = matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer
 /* ---------- tuning ---------- */
 const W = 7.5, WALL = W + 5.4, LAPS = 3, VMAX = 31, ACCEL = 17, TURN = 2.35, GRIP_A = 42;
 const LANES = [5, 2.5, 0, -2.5, -5]; /* lateral offsets, left to right */
-const DIFF = { easy: 0.89, normal: 0.95, hard: 1.0 }, SENS = { low: 0.26, normal: 0.19, high: 0.13 };
+const DIFF = { easy: 0.89, normal: 0.95, hard: 1.0 }, SENS = { low: 0.19, normal: 0.13, high: 0.09 };
 const ITEM = { nitro: { c: '#ff7a1a', name: 'NITRO', say: 'ROCKETS ON' }, shield: { c: '#1ef2ff', name: 'SHIELD', say: 'BLOCKS ONE HIT' }, wave: { c: '#ff2bd6', name: 'SHOCKWAVE', say: 'SPINS EVERYONE NEAR YOU' }, rocket: { c: '#ffd23a', name: 'ROCKET', say: 'CHASES THE KART AHEAD' } };
 const RIVALS = [['BEAR', 0xff5a3c, 0x7a4a2b], ['JEET', 0xff2b4f, 0xf1f1f6], ['RUGGER', 0xb04bff, 0x1c1530], ['PAPER HANDS', 0xffd23a, 0xf4eeda], ['FUDSTER', 0x3dff8a, 0x16352a], ['WHALE', 0x2b8cff, 0xe9f2ff], ['SNIPER', 0xff8a1e, 0x22232b]];
 
@@ -166,7 +166,7 @@ const boxes = [], pads = [], coins = [], rockets = [], rings = [], tmp = { x: 0,
 const rocketGeo = new THREE.ConeGeometry(0.34, 1.6, 10).rotateX(Math.PI / 2), rocketMat = glow(0xffd23a, 2.2), ringGeo = new THREE.TorusGeometry(1, 0.12, 8, 40).rotateX(Math.PI / 2);
 
 /* ---------- state ---------- */
-const G = { state: 'load', mode: store.get('dmr.kart.mode') === 'kb' ? 'kb' : 'link', ctl: store.get('dmr.kart.ctl') === 'click' ? 'click' : 'cursor', diff: DIFF[store.get('dmr.kart.diff')] ? store.get('dmr.kart.diff') : 'normal', sens: SENS[store.get('dmr.kart.sens')] ? store.get('dmr.kart.sens') : 'normal', best: store.get('dmr.kart.best') || null, t: 0, time: 0, count: 0, lastCount: 9, shake: 0, coins: 0, meter: 0, lane: 2, px: null, down: false, finT: 0, order: [], net: false, now: 0, goAt: 0, till: 0, menu: false, chair: 'zach', chairKb: store.get('dmr.kart.chair') === 'billy' ? 'billy' : 'zach' };
+const G = { state: 'load', mode: store.get('dmr.kart.mode') === 'kb' ? 'kb' : 'link', ctl: store.get('dmr.kart.ctl') === 'click' ? 'click' : 'cursor', diff: DIFF[store.get('dmr.kart.diff')] ? store.get('dmr.kart.diff') : 'normal', sens: SENS[store.get('dmr.kart.sens')] ? store.get('dmr.kart.sens') : 'normal', best: store.get('dmr.kart.best') || null, t: 0, time: 0, count: 0, lastCount: 9, shake: 0, coins: 0, meter: 0, lane: 2, px: null, py: 0, down: false, finT: 0, order: [], net: false, now: 0, goAt: 0, till: 0, menu: false, chair: 'zach', chairKb: store.get('dmr.kart.chair') === 'billy' ? 'billy' : 'zach' };
 /* ?as=billy: Billy's link. Neuralink mode in his own chair, nothing to choose; what is stored on this computer stays as it is */
 { let c = ''; try { c = localStorage.getItem('dmr.chair'); } catch (e) { /* private mode */ } G.chair = c === 'billy' ? 'billy' : 'zach'; if (new URLSearchParams(location.search).get('as') === 'billy') { G.chair = 'billy'; G.mode = 'link'; } }
 const keys = new Set();
@@ -188,7 +188,7 @@ function tone(type, f0, f1, dur, vol) { if (!AC) return; const o = AC.createOsci
 const near = (r, d = 70) => Math.hypot(r.x - me.x, r.z - me.z) < d;
 
 /* ---------- HUD ---------- */
-const ui = { hud: $('#khud'), menu: $('#menu'), pause: $('#pause'), end: $('#end'), pos: $('#kPos'), ord: $('#kOrd'), lap: $('#kLap'), time: $('#kTime'), item: $('#kItem'), itemName: $('#kItemName'), itemHow: $('#kItemHow'), coins: $('#kCoins'), coinBar: $('#kCoinBar'), banner: $('#kBanner'), wrong: $('#kWrong'), steer: $('#kSteer'), dot: $('#kSteerDot'), lanes: $('#kLanes'), flash: $('#kFlash'), map: $('#kMap') };
+const ui = { hud: $('#khud'), menu: $('#menu'), pause: $('#pause'), end: $('#end'), pos: $('#kPos'), ord: $('#kOrd'), lap: $('#kLap'), time: $('#kTime'), item: $('#kItem'), itemName: $('#kItemName'), itemHow: $('#kItemHow'), coins: $('#kCoins'), coinBar: $('#kCoinBar'), banner: $('#kBanner'), wrong: $('#kWrong'), steer: $('#kSteer'), dot: $('#kSteerDot'), ring: $('#kRing'), lanes: $('#kLanes'), flash: $('#kFlash'), map: $('#kMap') };
 const ORD = ['st', 'nd', 'rd', 'th', 'th', 'th', 'th', 'th'], ord = (n) => n + ORD[n - 1];
 const fmtT = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${s.toFixed(2)}`; };
 function banner(a, b = '') { const el = ui.banner; el.hidden = true; el.firstElementChild.textContent = a; el.lastElementChild.textContent = b; void el.offsetWidth; el.hidden = false; }
@@ -201,7 +201,7 @@ function hud() {
   const t = fmtT(me.done ? me.time : G.time).slice(0, -1); if (t !== hudC.time) { hudC.time = t; ui.time.textContent = fmtT(me.done ? me.time : G.time); }
   const it = me.roul > 0 ? 'r' + Math.floor(G.t * 12) % 4 : me.item || ''; if (it !== hudC.item) { hudC.item = it; const k = me.roul > 0 ? Object.keys(ITEM)[Math.floor(G.t * 12) % 4] : me.item; ui.itemName.textContent = k ? ITEM[k].name : '—'; ui.item.style.setProperty('--c', k ? ITEM[k].c : '#ffffff33'); ui.item.classList.toggle('is-ready', !!me.item && me.roul <= 0); }
   if (G.coins !== hudC.coins) { hudC.coins = G.coins; ui.coins.textContent = G.coins; ui.coinBar.style.transform = `scaleX(${G.meter / 10})`; }
-  if (cursorMode() || isTouch) ui.dot.style.transform = `translateX(${(me.steerIn || 0) * (ui.steer.clientWidth / 2 - 13)}px)`;
+  ui.ring.hidden = !cursorMode() || isTouch || me.done || auto(); if (cursorMode() || isTouch) ui.dot.style.transform = `translateX(${(me.steerIn || 0) * (ui.steer.clientWidth / 2 - 13)}px)`;
   if (clickMode()) [...ui.lanes.children].forEach((el, i) => { if (el.tagName === 'I') el.classList.toggle('is-on', i === G.lane); });
 }
 /* minimap: north stays up, the lap is drawn once and the dots every frame */
@@ -234,13 +234,23 @@ function botInput(r, dt) {
   const gap = G.net ? netGap(r) : r.prog - me.prog; r.pace = r.base * (gap > 70 ? 0.94 : gap < -70 ? 1.07 : 1); const target = Math.min(topSpeed(r), cornerSpeed(r, r.skill));
   return [autoSteer(r), r.v < target ? 1 : r.v > target + 4 ? -0.4 : 0];
 }
+/* The steering circle is a joystick that can only go so far: when the cursor would leave it, the circle comes along,
+   so turning back works from the first pixel. It waits in the middle for the cursor, and after a second it goes to it. */
+const ring = { x: 0, y: 0, on: false, t: 0 };
+function reel(dt) {
+  const r = innerWidth * SENS[G.sens]; if (!ring.on) { ring.x = innerWidth / 2; ring.y = innerHeight * 0.56; }
+  if (G.px !== null) { if (Math.abs(G.px - ring.x) <= r || (ring.t += dt) > 1) ring.on = true; if (ring.on) { ring.x = clamp(clamp(ring.x, G.px - r, G.px + r), r, innerWidth - r); ring.y = clamp(clamp(ring.y, G.py - r * 0.8, G.py + r * 0.8), innerHeight * 0.4, innerHeight * 0.66); } }
+  const x = G.px === null ? 0 : clamp((G.px - ring.x) / r, -1, 1), S = ui.ring.style, y = G.px === null ? 0 : clamp((G.py - ring.y) / r, -1, 1) * Math.sqrt(1 - x * x);
+  S.width = S.height = r * 2 + 'px'; S.transform = `translate(${ring.x - r}px,${ring.y - r}px)`; ui.ring.firstElementChild.style.transform = `translate(${x * r}px,${y * r}px)`; return x;
+}
 function playerInput(dt) {
   const kl = keys.has('ArrowLeft') || keys.has('KeyA'), kr = keys.has('ArrowRight') || keys.has('KeyD'); let steer = (kr ? 1 : 0) - (kl ? 1 : 0), thr = 1, drifting = false;
   if (auto()) { /* online the race goes on while the menu is open or the page is hidden: the chair rolls on by itself */ me.off = lerp(me.off, 0, Math.min(1, dt)); me.steerIn = 0; me.drift = 0; me.driftT = 0; return [autoSteer(me), me.v > cornerSpeed(me, 1) + 2 ? 0 : 1, false]; }
   if (G.mode === 'kb' && !isTouch) { thr = keys.has('KeyS') || keys.has('ArrowDown') ? -1 : keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0; drifting = keys.has('Space') && Math.abs(steer) > 0 && me.v > 12; }
   else if (clickMode()) { me.off = LANES[G.lane]; if (!steer) steer = autoSteer(me); thr = me.v > cornerSpeed(me, 1.1) + 2 ? 0 : 1; }
   else { /* cursor (or thumb) position steers; the chair follows the road by itself and takes over near the edge */
-    if (!steer && G.px !== null && (!isTouch || G.down)) { const x = (G.px - innerWidth / 2) / (innerWidth * SENS[G.sens]), a = Math.abs(x); steer = a < 0.07 ? 0 : Math.sign(x) * Math.min(1, Math.pow((a - 0.07) / 0.93, 1.25)); }
+    const stick = isTouch ? (G.px !== null && G.down ? (G.px - innerWidth / 2) / (innerWidth * 0.19) : 0) : reel(dt);
+    if (!steer) { const x = stick, a = Math.abs(x); steer = a < 0.07 ? 0 : Math.sign(x) * Math.min(1, Math.pow((a - 0.07) / 0.93, 1.25)); }
     me.steerIn = steer; const i = (me.idx + 10) % N, e = wrap(HD[i] - me.h), auto = clamp(-e * 2.4 + (me.lat / W) * 1.1, -1, 1), wrong = Math.cos(wrap(HD[me.idx] - me.h)) < 0.1;
     const outward = Math.sign(me.lat) === -Math.sign(steer) || !steer, a = wrong ? 1 : Math.max(steer ? 0.12 : 0.55, smooth(0.5, 0.96, Math.abs(me.lat) / W) * (outward ? 1 : 0.5));
     steer = steer * (1 - a) + auto * a; thr = me.v > cornerSpeed(me, 1.05) + 2 ? 0 : 1;
@@ -291,7 +301,7 @@ function start() {
 }
 function raceUi() {
   ui.menu.hidden = true; ui.end.hidden = true; ui.pause.hidden = true; ui.hud.hidden = false; ui.wrong.hidden = true; document.body.classList.add('playing');
-  ui.steer.hidden = !(cursorMode() || isTouch); ui.lanes.hidden = !clickMode(); drawMap(); ui.itemHow.textContent = isTouch ? 'tap here' : clickMode() ? 'wheel click' : G.mode === 'link' ? 'left click' : 'E or click'; hud();
+  ring.on = false; ring.t = 0; ui.steer.hidden = !(cursorMode() || isTouch); ui.lanes.hidden = !clickMode(); drawMap(); ui.itemHow.textContent = isTouch ? 'tap here' : clickMode() ? 'wheel click' : G.mode === 'link' ? 'left click' : 'E or click'; hud();
 }
 function pause() { if (G.net) return netMenu(true); if (G.state !== 'race' && G.state !== 'count') return; G.prev = G.state; G.state = 'pause'; ui.pause.hidden = false; if (AC) AC.suspend(); }
 function resume() { if (G.net) return netMenu(false); if (G.state !== 'pause') return; G.state = G.prev; ui.pause.hidden = true; if (AC) AC.resume(); last = performance.now(); }
@@ -361,9 +371,9 @@ function frame(now) { requestAnimationFrame(frame); if (G.net) { netRun(); rende
 const onUi = (e) => !!(e.target && e.target.closest && e.target.closest('button, a, input, .ov'));
 function lane(d) { const to = clamp(G.lane + d, 0, 4); if (to !== G.lane) { G.lane = to; tone('sine', 520, 880, 0.09, 0.05); } else tone('square', 140, 90, 0.08, 0.04); }
 if (isTouch) ui.steer.querySelector('small').textContent = 'HOLD A THUMB LEFT OR RIGHT TO STEER';
-addEventListener('pointermove', (e) => { G.px = e.clientX; });
+addEventListener('pointermove', (e) => { G.px = e.clientX; G.py = e.clientY; });
 addEventListener('pointerdown', (e) => {
-  G.px = e.clientX; if (onUi(e)) return; if (e.pointerType === 'touch') { G.down = true; return; }
+  G.px = e.clientX; G.py = e.clientY; if (onUi(e)) return; if (e.pointerType === 'touch') { G.down = true; return; }
   if (G.state !== 'race') return; e.preventDefault();
   if (clickMode()) { if (e.button === 0) lane(-1); else if (e.button === 2) lane(1); else useItem(me); }
   else if (e.button === 2 && G.mode === 'link') rescue(me); else useItem(me);
@@ -390,7 +400,7 @@ function labels() {
   $('#btnSound').textContent = `Sound: ${soundOn ? 'on' : 'off'}`; $('#btnMusic').textContent = `Music: ${musicOn ? 'on' : 'off'}`; $('#btnMusicMenu').textContent = `♪ Music: ${musicOn ? 'on' : 'off'}`;
   $('#btnCtl').textContent = `Steering: ${G.ctl === 'click' ? 'three clicks' : 'cursor'}`; $('#btnSens').textContent = `Sensitivity: ${G.sens}`; $('#btnDiff').textContent = `Rivals: ${G.diff}`;
   $('#linkOpts').hidden = G.mode !== 'link' || isTouch; $('#btnSens').classList.toggle('is-off', G.ctl === 'click'); $('#btnChair').textContent = `Chair: ${G.chair === 'billy' ? 'Billy' : 'DeadManRolln'}`;
-  $('#linkHow').textContent = isTouch ? 'hold a thumb left or right of centre = steer · tap the item box = use item' : G.ctl === 'click' ? 'left click = one lane left · right click = one lane right · wheel click = use item' : 'cursor left or right of centre = steer · left click = use item · right click = back on track';
+  $('#linkHow').textContent = isTouch ? 'hold a thumb left or right of centre = steer · tap the item box = use item' : G.ctl === 'click' ? 'left click = one lane left · right click = one lane right · wheel click = use item' : 'cursor left or right in the circle = steer · left click = use item · right click = back on track';
   for (const b of document.querySelectorAll('.mode[data-mode]')) b.setAttribute('aria-checked', b.dataset.mode === G.mode); showBest();
 }
 const cycle = (o, v) => { const k = Object.keys(o); return k[(k.indexOf(v) + 1) % k.length]; };

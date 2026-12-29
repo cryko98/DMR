@@ -42,13 +42,23 @@ export const idle = { t: 0, x: cur.x, y: cur.y, wake() { idle.t = 0; idle.x = cu
 const watch = (dt) => { if (Math.hypot(cur.fx - idle.x, cur.fy - idle.y) > 38) return idle.wake(); idle.t += dt; const k = Math.min(1, dt * .35); idle.x += (cur.fx - idle.x) * k; idle.y += (cur.fy - idle.y) * k; };
 
 /* where the cursor steers from: the middle of the screen, a little below the horizon */
-export const centre = () => [innerWidth / 2, innerHeight * .54]; export const range = () => Math.min(innerWidth, innerHeight * 1.5) * .3 / ctl.sens;
+/* The steering circle is a joystick that can only go so far: when the cursor would leave it, the circle comes along.
+   So turning back works from the first pixel, however far the cursor went before. It waits in the middle for the cursor, and after a second it goes to it. */
+export const range = () => Math.min(innerWidth, innerHeight * 1.5) * .18 / ctl.sens; export const ring = { x: 0, y: 0, on: false, t: 0 }, TALL = .62;
+export const centre = () => (ring.on ? [ring.x, ring.y] : [innerWidth / 2, innerHeight * .54]);
+export const ringHome = () => { ring.on = false; ring.t = 0; };
+const mid = (v, a, b) => (a > b ? (a + b) / 2 : clamp(v, a, b));
+function reel(dt) {
+  const R = range(), V = R * TALL, [cx, cy] = centre(); if (!ring.on) { if ((Math.abs(cur.fx - cx) > R || Math.abs(cur.fy - cy) > V) && (ring.t += dt) < 1) return; ring.on = true; ring.x = cx; ring.y = cy; }
+  /* each direction by itself: a turn does not take the speed away. Never over the buttons at the bottom */
+  ring.x = mid(clamp(ring.x, cur.fx - R, cur.fx + R), R, innerWidth - R); ring.y = mid(clamp(ring.y, cur.fy - V, cur.fy + V), innerHeight * .34, innerHeight * .62);
+}
 let soft = 0, uiT = 0, held = 0, back = 0;
 function linkInput(dt) {
-  /* it has just arrived: stay there until the cursor is moved on purpose */ if (auto.rest) { if (idle.t > 0 && !(act.boostT > 0)) return [0, me.v > .8 ? -.8 : 0]; auto.rest = null; soft = .4; }
+  /* it has just arrived: stay there until the cursor is moved on purpose */ if (auto.rest) { ringHome(); if (idle.t > 0 && !(act.boostT > 0)) return [0, me.v > .8 ? -.8 : 0]; auto.rest = null; soft = .4; }
   /* the cursor rests on a button or left the window: straight on, then softly to a stop */
-  if (cur.ui || !cur.inside) { uiT += dt; cur.sx = 0; cur.sy = uiT < .7 ? Math.max(0, cur.sy) : me.v > .6 ? -.42 : me.v < -.4 ? .5 : 0; return [0, cur.sy]; } uiT = 0;
-  const [cx, cy] = centre(), R = range(), dx = (cur.fx - cx) / R, dy = (cy - cur.fy) / (R * .62), dz = ctl.dead, l = Math.abs(dx); let s = l < dz ? 0 : Math.sign(dx) * Math.pow(clamp((l - dz) / (1 - dz), 0, 1), 1.45); if (ctl.invert) s = -s;
+  if (cur.ui || !cur.inside) { uiT += dt; if (uiT > .7) ringHome(); cur.sx = 0; cur.sy = uiT < .7 ? Math.max(0, cur.sy) : me.v > .6 ? -.42 : me.v < -.4 ? .5 : 0; return [0, cur.sy]; } uiT = 0; reel(dt);
+  const [cx, cy] = centre(), R = range(), dx = (cur.fx - cx) / R, dy = (cy - cur.fy) / (R * TALL), dz = ctl.dead, l = Math.abs(dx); let s = l < dz ? 0 : Math.sign(dx) * Math.pow(clamp((l - dz) / (1 - dz), 0, 1), 1.45); if (ctl.invert) s = -s;
   let t = ctl.cruise ? (dy < -.75 ? clamp((dy + .75) * 2, -1, 0) : 1) : Math.abs(dy) < .14 ? 0 : clamp((Math.abs(dy) - .14) / .6, 0, 1) * Math.sign(dy);
   /* a hard turn asked for from a standstill needs a little push, or nothing would happen */ if (!t && l > .55 && Math.abs(me.v) < 2 && Math.abs(dy) < .14) t = .28;
   /* braking ends in a stop. Going backwards starts a moment later, or at once when the cursor is far down */ if (t < 0 && me.v > .6) held = .4; else if (held > 0) { held -= dt; if (t < 0 && dy > -.95) t = me.v > .1 ? -.3 : 0; }
@@ -87,7 +97,7 @@ function autopilot(dt) { const q = auto.drive?.(dt); if (q) return q; auto.on = 
 export function readInput(dt) {
   dt = Math.max(dt, .001); const min = lerp(6, .7, ctl.smooth), ox = cur.fx, oy = cur.fy; cur.fx = ex.go(cur.x, dt, min, .012); cur.fy = ey.go(cur.y, dt, min, .012); cur.vx = (cur.fx - ox) / dt; cur.vy = (cur.fy - oy) / dt; watch(dt); if (cur.ui && (!cur.ui.isConnected || cur.ui.offsetParent === null && !cur.ui.getClientRects().length)) cur.ui = null;
   let s = 0, t = 0; const k = (...l) => l.some((q) => keys.has(q)), ks = (k('KeyD', 'ArrowRight') ? 1 : 0) - (k('KeyA', 'ArrowLeft') ? 1 : 0), kt = (k('KeyW', 'ArrowUp') ? 1 : 0) - (k('KeyS', 'ArrowDown') ? 1 : 0);
-  if (ks || kt) { s = ks; t = kt; if (auto.on) stopAuto(); idle.wake(); } else if (auto.on) [s, t] = autopilot(dt); else if (ctl.mode === 'link') { [s, t] = linkInput(dt); if (!auto.rest) [s, t] = help(s, t, dt); } else if (ctl.mode === 'touch') { s = stick.x; t = stick.y; if (s || t) idle.wake(); [s, t] = help(s, t, dt); }
+  if (ks || kt) { s = ks; t = kt; if (auto.on) stopAuto(); idle.wake(); } else if (auto.on) { ringHome(); [s, t] = autopilot(dt); } else if (ctl.mode === 'link') { [s, t] = linkInput(dt); if (!auto.rest) [s, t] = help(s, t, dt); } else if (ctl.mode === 'touch') { s = stick.x; t = stick.y; if (s || t) idle.wake(); [s, t] = help(s, t, dt); }
   if (act.boostT > 0) { act.boostT -= dt; if (me.boost <= .03) act.boostT = 0; } out.steer = s; out.thr = act.boostT > 0 && t >= 0 && !auto.on ? 1 : t; out.boost = (act.boostT > 0 && !(auto.on && t < .2)) || k('ShiftLeft', 'ShiftRight'); out.hop = hop; hop = false; return out;
 }
 
