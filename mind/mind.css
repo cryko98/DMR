@@ -57,3 +57,6 @@ body.setting #pause [data-p=check],body.setting #pause [data-p=title]{display:no
 #home{position:absolute;right:max(28px,env(safe-area-inset-right));top:22px;padding:13px 18px;font-size:15px;font-weight:700;color:#eef4fb;text-decoration:none;background:rgba(11,20,34,.8);border:1px solid rgba(140,220,255,.35);z-index:2}#home:hover{border-color:#5ff0ff}
 /* spoken lines stay above the buttons on smaller windows */
 @media(max-width:1179px) and (min-height:521px){body.play:not(.cine) #say{bottom:max(17vh,112px)}}
+
+/* between two chapters: only the name of the next one and how far it is */
+html.next #title{background:#05060c}html.next #title :is(#home,.tt>p:first-child,h1,#cont,#set,#chs,.fine,.legal){display:none}html.next #title .tt{left:0;right:0;text-align:center}html.next #title .ch{font-size:clamp(24px,3.6vw,46px);visibility:hidden}html.named #title .ch{visibility:visible}html.next #title .row{justify-content:center;margin:14px 0 0}html.next #title #play{background:none;color:#8cf2ff;clip-path:none;opacity:1;font-weight:600;padding:8px}

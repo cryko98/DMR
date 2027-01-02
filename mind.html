@@ -20,6 +20,7 @@
 <script type="importmap">{ "imports": { "three": "./game/vendor/three.module.js" } }</script>
 </head>
 <body class="title">
+<script>try { if (sessionStorage.getItem('mind.auto')) document.documentElement.classList.add('next'); } catch { /* private mode */ }</script>
 <canvas id="view"></canvas>
 <div id="bars"><i></i><i></i></div>
 <div id="marks"></div>
