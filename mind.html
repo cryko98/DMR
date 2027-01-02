@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Mind over Mars: the story of DeadManRolln</title>
+<meta name="description" content="A story game in seven chapters, from a garage in Texas to Mars. Played with a cursor and three clicks, so it also works with a Neuralink. Free in the browser.">
+<link rel="canonical" href="https://deadmanrolln.fun/mind">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="DeadManRolln">
+<meta property="og:title" content="Mind over Mars">
+<meta property="og:description" content="The story of DeadManRolln. Seven chapters, from a garage in Texas to Mars.">
+<meta property="og:url" content="https://deadmanrolln.fun/mind">
+<meta property="og:image" content="https://deadmanrolln.fun/assets/mind-og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://deadmanrolln.fun/assets/mind-og.jpg">
+<meta name="theme-color" content="#05060c">
+<link rel="icon" href="assets/favicon.png">
+<link rel="stylesheet" href="mind/mind.css">
+<script type="importmap">{ "imports": { "three": "./game/vendor/three.module.js" } }</script>
+</head>
+<body class="title">
+<canvas id="view"></canvas>
+<div id="bars"><i></i><i></i></div>
+<div id="marks"></div>
+<div id="ret"><b></b></div>
+<div id="lock"></div>
+<div id="mark"><i></i><b></b><span></span></div>
+<div id="hud">
+  <div id="obj"><small>OBJECTIVE</small><span></span></div>
+  <div id="boss"><small>THE WARDEN</small><div><i></i><u></u></div></div>
+  <div id="hp"><small>BODY</small><div><i></i></div></div>
+  <div id="acts">
+    <button data-a="attack"><em>LEFT CLICK</em><b>Strike</b></button>
+    <button data-a="dash"><em>MIDDLE CLICK</em><b>Leap</b><i></i></button>
+    <button data-a="force"><em>RIGHT CLICK</em><b>Mind grab</b><i></i></button>
+    <button data-a="go"><em>WALK</em><b>Stop</b></button>
+  </div>
+  <div id="tip"></div>
+  <button id="pauseB" aria-label="Pause">II</button>
+</div>
+<div id="say"></div>
+<button id="skip">Skip</button>
+<div id="card"></div>
+<div id="title"><a id="home" href="/play">All games</a>
+  <div class="tt"><p>The story of DeadManRolln</p><h1>MIND<br>OVER<br>MARS</h1><p class="ch">Chapter one: <b>Signal</b></p>
+    <div class="row"><button id="play" disabled>Loading</button><button id="cont" hidden>Continue</button><button id="set">My controls</button></div>
+    <div id="chs"></div>
+    <p class="fine">A cursor and three clicks are all you need. Headphones recommended.</p></div>
+  <p class="legal">Fan-made fiction inspired by Zach's life. Not affiliated with or endorsed by Neuralink, Tesla or SpaceX.</p>
+</div>
+<div id="pick" hidden><div><small>THE CORE ADAPTS</small><h2>Choose one</h2><div class="row"><button><b></b><p></p></button><button><b></b><p></p></button></div></div></div>
+<div id="pause" hidden><div><h2>Paused</h2>
+  <button data-p="resume">Resume</button><button data-p="check">Restart from checkpoint</button><button data-p="title">Main menu</button>
+  <div class="seg" data-g="c0"><span>Left click</span><button data-v="attack">Attack</button><button data-v="dash">Leap</button><button data-v="force">Mind</button></div>
+  <div class="seg" data-g="c1"><span>Middle click</span><button data-v="attack">Attack</button><button data-v="dash">Leap</button><button data-v="force">Mind</button></div>
+  <div class="seg" data-g="c2"><span>Right click</span><button data-v="attack">Attack</button><button data-v="dash">Leap</button><button data-v="force">Mind</button></div>
+  <label>Turning speed<input type="range" data-s="turn" min="0.4" max="1.8" step="0.1"></label>
+  <label>Aim help<input type="range" data-s="aim" min="0" max="1.6" step="0.1"></label>
+  <label>Music<input type="range" data-s="music" min="0" max="1" step="0.05"></label>
+  <label>Sounds<input type="range" data-s="fx" min="0" max="1" step="0.05"></label>
+  <div class="seg" data-g="hard"><span>Difficulty</span><button data-v="0">Story</button><button data-v="1">Normal</button><button data-v="2">Hard</button></div>
+  <div class="seg" data-g="tier"><span>Graphics</span><button data-v="auto">Auto</button><button data-v="1">Light</button><button data-v="2">High</button><button data-v="3">Ultra</button></div>
+</div></div>
+<div id="rot"><p>Turn your phone sideways</p></div>
+<script type="module" src="mind/main.js"></script>
+</body>
+</html>

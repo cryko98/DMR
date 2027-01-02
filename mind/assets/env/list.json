@@ -1,0 +1,309 @@
+{
+ "models": {
+  "barrel_red": {
+   "file": "props_street.glb",
+   "size": [
+    0.56,
+    0.88,
+    0.56
+   ],
+   "tris": 700,
+   "trisLo": 492
+  },
+  "barrel_blue": {
+   "file": "props_street.glb",
+   "size": [
+    0.63,
+    0.93,
+    0.64
+   ],
+   "tris": 600,
+   "trisLo": 399
+  },
+  "barrier_striped": {
+   "file": "props_street.glb",
+   "size": [
+    1.54,
+    0.83,
+    0.63
+   ],
+   "tris": 700,
+   "trisLo": 174
+  },
+  "barrier_plain": {
+   "file": "props_street.glb",
+   "size": [
+    1.56,
+    1.11,
+    0.43
+   ],
+   "tris": 600,
+   "trisLo": 150
+  },
+  "car_covered": {
+   "file": "props_street.glb",
+   "size": [
+    1.78,
+    1.39,
+    4.38
+   ],
+   "tris": 3592,
+   "trisLo": 831
+  },
+  "floodlight": {
+   "file": "props_street.glb",
+   "size": [
+    0.78,
+    1.79,
+    0.76
+   ],
+   "tris": 3200,
+   "trisLo": 1199
+  },
+  "fence": {
+   "file": "props_street.glb",
+   "size": [
+    2.04,
+    2.52,
+    0.15
+   ],
+   "tris": 1518,
+   "trisLo": 446
+  },
+  "pole": {
+   "file": "props_street.glb",
+   "size": [
+    1.2,
+    6.13,
+    0.55
+   ],
+   "tris": 5521,
+   "trisLo": 1774
+  },
+  "pipe_long": {
+   "file": "props_street.glb",
+   "size": [
+    0.21,
+    1.95,
+    0.21
+   ],
+   "tris": 226,
+   "trisLo": 100
+  },
+  "pipe_short": {
+   "file": "props_street.glb",
+   "size": [
+    0.21,
+    0.86,
+    0.19
+   ],
+   "tris": 168,
+   "trisLo": 86
+  },
+  "pipe_sbend": {
+   "file": "props_street.glb",
+   "size": [
+    0.6,
+    1.31,
+    0.21
+   ],
+   "tris": 600,
+   "trisLo": 150
+  },
+  "pipe_ubend": {
+   "file": "props_street.glb",
+   "size": [
+    0.6,
+    0.43,
+    0.21
+   ],
+   "tris": 600,
+   "trisLo": 150
+  },
+  "pipe_tee": {
+   "file": "props_street.glb",
+   "size": [
+    0.31,
+    0.36,
+    0.21
+   ],
+   "tris": 352,
+   "trisLo": 150
+  },
+  "pipe_valve": {
+   "file": "props_street.glb",
+   "size": [
+    0.26,
+    0.38,
+    0.31
+   ],
+   "tris": 1499,
+   "trisLo": 790
+  },
+  "fire_escape": {
+   "file": "props_street.glb",
+   "size": [
+    4.79,
+    4.76,
+    1.41
+   ],
+   "tris": 5196,
+   "trisLo": 2199
+  },
+  "fire_ladder": {
+   "file": "props_street.glb",
+   "size": [
+    0.77,
+    6.47,
+    0.06
+   ],
+   "tris": 632,
+   "trisLo": 632
+  },
+  "utility_box_small": {
+   "file": "props_street.glb",
+   "size": [
+    0.52,
+    1.12,
+    0.43
+   ],
+   "tris": 1100,
+   "trisLo": 238
+  },
+  "utility_box_large": {
+   "file": "props_street.glb",
+   "size": [
+    0.92,
+    1.12,
+    0.43
+   ],
+   "tris": 1499,
+   "trisLo": 366
+  },
+  "rubble_rock": {
+   "file": "props_street.glb",
+   "size": [
+    1.34,
+    0.52,
+    0.73
+   ],
+   "tris": 500,
+   "trisLo": 124
+  },
+  "crane": {
+   "file": "props_garage.glb",
+   "size": [
+    12.22,
+    5.11,
+    2.1
+   ],
+   "tris": 5899,
+   "trisLo": 2391
+  },
+  "crane_rails": {
+   "file": "props_garage.glb",
+   "size": [
+    12.49,
+    0.73,
+    4
+   ],
+   "tris": 56,
+   "trisLo": 56
+  },
+  "generator": {
+   "file": "props_garage.glb",
+   "size": [
+    0.82,
+    0.58,
+    0.56
+   ],
+   "tris": 4058,
+   "trisLo": 1594
+  },
+  "compressor": {
+   "file": "props_garage.glb",
+   "size": [
+    0.58,
+    1.18,
+    1.63
+   ],
+   "tris": 5200,
+   "trisLo": 1988
+  },
+  "tool_cart": {
+   "file": "props_garage.glb",
+   "size": [
+    1.27,
+    0.96,
+    0.75
+   ],
+   "tris": 2999,
+   "trisLo": 1091
+  },
+  "tool_chest": {
+   "file": "props_garage.glb",
+   "size": [
+    0.68,
+    0.65,
+    0.41
+   ],
+   "tris": 2997,
+   "trisLo": 930
+  },
+  "crate_military": {
+   "file": "props_garage.glb",
+   "size": [
+    0.8,
+    0.3,
+    0.47
+   ],
+   "tris": 1783,
+   "trisLo": 378
+  },
+  "shutter_door": {
+   "file": "props_garage.glb",
+   "size": [
+    1.08,
+    2.4,
+    0.3
+   ],
+   "tris": 552,
+   "trisLo": 152
+  },
+  "lamp_wall": {
+   "file": "props_garage.glb",
+   "size": [
+    0.27,
+    0.43,
+    0.14
+   ],
+   "tris": 1298,
+   "trisLo": 634
+  },
+  "lamp_hanging": {
+   "file": "props_garage.glb",
+   "size": [
+    0.55,
+    1.35,
+    0.55
+   ],
+   "tris": 1707,
+   "trisLo": 778
+  }
+ },
+ "textures": [
+  "asphalt_02",
+  "blue_metal_plate",
+  "concrete_layers_02",
+  "container_side",
+  "corrugated_iron",
+  "garage_floor",
+  "hangar_concrete_floor",
+  "rusty_metal_04"
+ ],
+ "hdri": {
+  "sky": "sky.webp",
+  "env": "env.hdr",
+  "source": "kloppenheim_07_puresky"
+ }
+}

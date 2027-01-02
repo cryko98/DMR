@@ -266,7 +266,7 @@ function billyChair({ rig, body, bone, headB, muzzles }) {
 const billyPlate = (c) => { c.strokeStyle = '#ff3b30'; c.lineWidth = 8; c.strokeRect(8, 8, 240, 180); c.font = '900 78px Impact, Arial Black, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#ff3b30'; c.fillText('BILLY', 131, 112); c.fillStyle = '#fff'; c.fillText('BILLY', 128, 108); c.fillRect(48, 136, 160, 8); c.fillStyle = '#ff3b30'; c.fillRect(88, 152, 80, 6); };
 
 /* who: 'zach' (DeadManRolln) or 'billy'. Both come back with the same userData, so every game can drive either of them. */
-export async function loadHero(who = 'zach') {
+export async function loadHero(who = 'zach', o = {}) {
   const billy = who === 'billy';
   const [manG, beardG, hairG, animG, chairG] = await Promise.all([load('man.glb'), load('beard.glb'), load('hair.glb'), load('anims.glb'), load('wheelchair.glb')]);
   const hero = new THREE.Group(), rig = new THREE.Group(); hero.add(rig);
@@ -319,7 +319,7 @@ export async function loadHero(who = 'zach') {
     shades.add(lens, rim, arm);
   }
   const bridge = new THREE.Mesh(new THREE.CapsuleGeometry(0.004, rx * 0.22, 3, 6).rotateZ(Math.PI / 2), frameM); bridge.position.set(0, 0.006, 0.004); shades.add(bridge);
-  shades.position.set(0, eyeY, frontZ - hc.z - 0.012); hd.add(shades);
+  shades.position.set(0, eyeY, frontZ - hc.z - 0.012); if (!o.noShades) hd.add(shades);
   hd.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   bake(hd); hd.updateMatrixWorld(true); headB.attach(hd);
 

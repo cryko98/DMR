@@ -320,6 +320,9 @@ body.touchmode .h-bottom { left: 50%; right: auto; transform: translateX(-50%); 
   .pick__sec--four .pick__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; } .pick__sec--four .pcard { gap: 10px; padding-bottom: 16px; } .pick__sec--four .pcard__img { aspect-ratio: 16 / 9; }
   .pick__sec--four .pcard h3 { font-size: 23px; } .pick__sec--four .pcard > :not(.pcard__img) { margin-left: 16px; margin-right: 16px; } .pick__sec--four .pcard__how { gap: 6px; } .pick__sec--four .pcard__how li { padding: 4px 9px; font-size: 13px; } .pick__sec--four .pcard__txt { font-size: 14.5px; line-height: 1.42; }
   .pick__sec--four .pcard__go { flex-direction: column; gap: 8px; } .pick__sec--four .pcard__go > * { flex: none; min-height: 52px; } }
+/* the story game: one wide card, picture on the left */
+.pick__sec--story .pick__grid { grid-template-columns: minmax(0, 1fr); } .pcard--wide .pcard__img { background-position: 50% 34%; }
+@media (min-width: 761px) { .pcard--wide { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: 1fr auto auto auto 1fr; gap: 10px 0; padding-bottom: 0; } .pcard--wide .pcard__img { grid-row: 1 / -1; aspect-ratio: auto; min-height: 236px; } .pcard--wide > :not(.pcard__img) { grid-column: 2; } .pcard--wide h3 { align-self: end; } .pcard--wide .pcard__go { align-self: start; margin-top: 4px; } }
 @media (max-width: 760px) { .pick__jump { margin-left: 0; } .pick { padding: 64px 16px 32px; } .pick__grid { grid-template-columns: minmax(0, 1fr); } .pick__sec { margin-top: 32px; } .pcard__img { aspect-ratio: 16 / 9; } }
 
 /* ---------- two Neuralink characters, match type, watching a teammate ---------- */
@@ -372,3 +375,4 @@ body.watching #ret, body.watching #lock, body.watching .h-bottom, body.watching 
 .lk__note { margin-top: 14px; font: 500 12px var(--mono); color: #b9b4d6; }
 .keys__click { font-size: 12px; } .keys__click b { color: var(--gold); border-color: #ffd23a88; }
 .keys__less { max-width: 330px; margin: 6px 0 0 auto; font-size: 9px; line-height: 1.5; opacity: .6; }
+@media (min-width: 761px) { .pcard--wide h3 { margin-top: 20px; } .pcard--wide .pcard__go { padding-bottom: 20px; } }

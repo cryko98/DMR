@@ -570,4 +570,11 @@ h2, h3, p, .big, .statement__text { overflow-wrap: break-word; }
   .txbar__txt { font-size: 14px; max-width: 190px; }
   .txbar__go { padding: 12px 18px; font-size: 16px; }
 }
+/* the story game: one wide bar */
+.gbars--one { grid-template-columns: minmax(0, 1fr); }
+.txbar.txbar--mars { min-height: 190px; padding: 22px 26px 22px 30px; background: linear-gradient(90deg, rgba(40,16,6,.94) 12%, rgba(40,16,6,.62) 38%, transparent 62%), #6b3a1c url(assets/mars-strip.webp) right -60px top 22% / auto 330px no-repeat; }
+.txbar--mars .txbar__logo b { margin: 0; font: 900 46px/1 var(--display); letter-spacing: -.035em; text-transform: uppercase; color: #fff; text-shadow: 0 2px 16px rgba(20,6,0,.55); }
+.txbar--mars .txbar__txt { max-width: 390px; font-size: 17px; }
+@media (max-width: 1150px) { .txbar.txbar--mars { background: linear-gradient(90deg, rgba(40,16,6,.94) 20%, rgba(40,16,6,.6) 48%, transparent 76%), #6b3a1c url(assets/mars-strip.webp) right -150px top 22% / auto 330px no-repeat; } .txbar--mars .txbar__logo b { font-size: 38px; } }
+@media (max-width: 900px) { .txbar.txbar--mars { min-height: 372px; padding: 16px; grid-template-rows: auto auto 1fr; grid-template-columns: minmax(0, 1fr); align-content: stretch; background: linear-gradient(180deg, rgba(40,16,6,.95) 0, rgba(40,16,6,.9) 34%, transparent 50%, transparent 74%, rgba(40,16,6,.6) 100%), #6b3a1c url(assets/mars-strip.webp) 44% 100% / auto 245px no-repeat; } .txbar--mars .txbar__logo b { font-size: clamp(25px, 7.6vw, 36px); } .txbar--mars .txbar__txt { max-width: none; align-self: start; font-size: 15px; } .txbar--mars .txbar__go { text-align: center; align-self: end; } }
 @media (min-width: 901px) { .hero { padding-top: 158px; } }

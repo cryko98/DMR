@@ -1,0 +1,29 @@
+/* Mind over Mars — Zach at his desk: his game character, without the glasses, with both forearms resting on the chair's armrests */
+import * as THREE from 'three';
+const v = () => new THREE.Vector3();
+/* call before the character is placed or scaled. The arms are solved once (shoulder, elbow, wrist) and held while the rest of him breathes */
+export function seat(zach) { chair(zach);
+  const u = zach.userData, bone = {}; zach.updateMatrixWorld(true); u.body.traverse((o) => { if (o.isBone) bone[o.name] = o; }); const s = u.rig.scale.x, keep = [], q = new THREE.Quaternion(), qb = new THREE.Quaternion(), qp = new THREE.Quaternion(), A = v(), B = v();
+  const turn = (b) => { b.getWorldQuaternion(qb); b.parent.getWorldQuaternion(qp); b.quaternion.copy(qp.invert().multiply(q).multiply(qb)); b.updateMatrixWorld(true); }, point = (b, from, to, o) => { q.setFromUnitVectors(A.copy(from).sub(o).normalize(), B.copy(to).sub(o).normalize()); turn(b); };
+  for (const [k, sd] of [['l', 1], ['r', -1]]) {
+    const up = bone['upperarm_' + k], lo = bone['lowerarm_' + k], h = bone['hand_' + k], S = up.getWorldPosition(v()), E = lo.getWorldPosition(v()), W = h.getWorldPosition(v()), T = v().set(sd * .276, .968, .17).multiplyScalar(s), l1 = E.distanceTo(S), l2 = W.distanceTo(E), d = Math.min(T.distanceTo(S), l1 + l2 - .001), N = T.clone().sub(S).normalize(), al = (l1 * l1 - l2 * l2 + d * d) / (2 * d), hi = Math.sqrt(Math.max(0, l1 * l1 - al * al));
+    const P = v().set(sd * .46, -.26, -1); P.addScaledVector(N, -P.dot(N)).normalize(); const el = S.clone().addScaledVector(N, al).addScaledVector(P, hi); point(up, E, el, S); lo.getWorldPosition(E); h.getWorldPosition(W); point(lo, W, T, E);
+    /* the hand lies flat on the pad, palm down, fingers together and a little bent over its front edge */
+    const at = (n) => bone[n + '_' + k].getWorldPosition(v()), aim = (b, c, x, y, z) => { const o = at(b); point(bone[b + '_' + k], at(c), o.clone().add(v().set(sd * x, y, z)), o); }; aim('hand', 'middle_01', 0, -.06, 1); { const ax = at('middle_01').sub(at('hand')).normalize(), w = at('pinky_01').sub(at('index_01')); w.addScaledVector(ax, -w.dot(ax)).normalize(); const want = v().set(sd, 0, 0); want.addScaledVector(ax, -want.dot(ax)).normalize(); q.setFromUnitVectors(w, want); turn(h); }
+    ['index', 'middle', 'ring', 'pinky'].forEach((f, n) => { const x = (n - 1.4) * .05; aim(f + '_01', f + '_02', x, -.1, 1); aim(f + '_02', f + '_03', x * .6, -.2 - n * .03, 1); }); aim('thumb_01', 'thumb_02', -.62, -.3, .75); aim('thumb_02', 'thumb_03', -.3, -.22, .95);
+    u.body.traverse((b) => { if (b.isBone && b.name.endsWith('_' + k) && /^(index|middle|ring|pinky|thumb)/.test(b.name)) keep.push([b, b.quaternion.clone()]); });
+    for (const b of [up, lo, h]) keep.push([b, b.quaternion.clone()]);
+  }
+  /* the skull on his shirt: laid onto the cloth point by point, so it does not stand off the chest when he sits */
+  { zach.updateMatrixWorld(true); let pr = null; const skins = []; bone.spine_03.traverse((o) => { if (o.isMesh && o.geometry.type === 'PlaneGeometry') pr = o; }); u.body.traverse((o) => { if (o.isSkinnedMesh) { o.skeleton.update(); o.computeBoundingSphere(); skins.push(o); } }); if (pr) { const { width: w, height: h } = pr.geometry.parameters, g = new THREE.PlaneGeometry(w, h, 12, 12), p = g.attributes.position, ray = new THREE.Raycaster(), o = v(), d = v().set(0, 0, -1).transformDirection(pr.matrixWorld); let last = 0; for (let i = 0; i < p.count; i++) { o.fromBufferAttribute(p, i).applyMatrix4(pr.matrixWorld).addScaledVector(d, -.2); ray.set(o, d); ray.far = .6; const q = ray.intersectObjects(skins, false)[0]; if (q) last = pr.worldToLocal(q.point.clone().addScaledVector(d, -.006)).z; p.setZ(i, last); } g.computeVertexNormals(); pr.geometry = g; } }
+  const tick = u.tick.bind(u); u.tick = (dt) => { tick(dt); for (const [b, k] of keep) b.quaternion.copy(k); }; return zach;
+}
+/* his chair in this game: dark frame, black tyres, a thin cyan line; nothing pink */
+export function chair(z) {
+  const u = z.userData; if (u.dark) return; u.dark = true; const pink = (c) => c.r > .35 && c.b > .25 && c.g < c.r * .45 && c.g < c.b * .6, flat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: .55, metalness: .5 });
+  const each = (o, fn) => { if (!o.isMesh) return; o.material = Array.isArray(o.material) ? o.material.map(fn) : fn(o.material); };
+  for (const s of u.wheels) { const w = s.parent; s.traverse((o) => each(o, () => flat(0x23262d))); for (const o of w.children) if (o !== s && o.isMesh) { if (o.geometry.type === 'RingGeometry') o.visible = false; else o.material = new THREE.MeshBasicMaterial({ color: 0x0d5c68 }); } }
+  u.rig.traverse((o) => { if (!o.isMesh || o.isSkinnedMesh) return; each(o, (m) => { if (!m.color) return m; if (m.color.getHex() === 0x9aa0b8) { m = m.clone(); m.color.setHex(0x3c4048); } else if (pink(m.color)) { m = m.clone(); m.color.setHex(0x0f7f90); } return m; });
+    const c = o.geometry.attributes.color; if (c) { const q = new THREE.Color(); for (let i = 0; i < c.count; i++) { q.setRGB(c.getX(i), c.getY(i), c.getZ(i)); if (pink(q)) c.setXYZ(i, .02, .24, .3); } c.needsUpdate = true; }
+    if (o.geometry.type === 'PlaneGeometry' && o.parent === u.rig && o.position.y > .5) { const k = document.createElement('canvas'); k.width = 256; k.height = 196; const g = k.getContext('2d'); g.fillStyle = '#0b0d12'; g.fillRect(0, 0, 256, 196); g.strokeStyle = '#1c8f9c'; g.lineWidth = 8; g.strokeRect(8, 8, 240, 180); g.textAlign = 'center'; g.font = '900 86px Arial Black, sans-serif'; g.fillStyle = '#e8eef2'; g.fillText('DMR', 128, 104); g.font = '700 28px monospace'; g.fillStyle = '#ff9a3a'; g.fillText('DEADMAN ROLLN', 128, 158); const t = new THREE.CanvasTexture(k); t.colorSpace = THREE.SRGBColorSpace; o.material = new THREE.MeshBasicMaterial({ map: t, color: 0xb0b0b0 }); } });
+}
